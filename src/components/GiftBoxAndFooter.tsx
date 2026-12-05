@@ -3,7 +3,13 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Gift, ChevronDown, ChevronUp, Copy, Check, Mail } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { WeddingConfigData } from '../config/weddingConfig';
-import { EditorialDividerOrnament } from './FloralOrnaments';
+import {
+  EditorialDividerOrnament,
+  LineArtHeartCluster,
+  LoveCornerFlourish,
+  LoveThreadRibbon,
+} from './FloralOrnaments';
+import { FloatingLoveMotif } from './PaperAmbientLayer';
 import { LUXURY_EASE, Reveal } from './Reveal';
 
 interface GiftBoxAndFooterProps {
@@ -40,9 +46,21 @@ export function GiftBoxAndFooter({
       {/* HỘP QUÀ MỪNG CƯỚI (Giữ nguyên toàn bộ thông tin như hiện tại, đồng bộ tông Be chủ đạo & Đỏ Đậm phụ) */}
       <section
         id="qua-mung"
-        className="px-4 py-10 sm:px-8 sm:py-14"
+        className="relative overflow-x-clip px-4 py-10 sm:px-8 sm:py-14"
       >
-        <div className="mx-auto max-w-[540px]">
+        {/* Staggered Right-Margin Flowing Love-Thread beside Gift Cards */}
+        <FloatingLoveMotif
+          swayAngle={2}
+          floatY={8}
+          duration={9.2}
+          delay={0.5}
+          parallaxDistance={20}
+          className="absolute top-12 -right-4 z-0 h-[240px] w-[125px] -scale-x-100 opacity-[0.17] sm:right-0 sm:h-[275px] sm:w-[140px]"
+        >
+          <LoveThreadRibbon tone="gold" className="h-full w-full" />
+        </FloatingLoveMotif>
+
+        <div className="relative z-10 mx-auto max-w-[540px]">
           <Reveal yOffset={18}>
             <EditorialDividerOrnament className="mb-10" />
 
@@ -180,9 +198,29 @@ export function GiftBoxAndFooter({
       </section>
 
       {/* LỜI CẢM ƠN & FOOTER */}
-      <footer className="px-4 pt-6 pb-16 sm:px-8 text-center">
+      <footer className="relative overflow-x-clip px-4 pt-6 pb-16 sm:px-8 text-center">
+        <FloatingLoveMotif
+          swayAngle={2}
+          floatY={8}
+          duration={9.3}
+          delay={0.4}
+          parallaxDistance={18}
+          className="absolute bottom-2 -left-3 z-0 h-[185px] w-[118px] opacity-[0.17] sm:left-0 sm:h-[210px] sm:w-[132px]"
+        >
+          <LineArtHeartCluster tone="taupe" className="h-full w-full" />
+        </FloatingLoveMotif>
+
+        <LoveCornerFlourish
+          tone="gold"
+          className="pointer-events-none absolute bottom-4 left-4 z-0 h-16 w-16 -scale-y-100 opacity-[0.2] sm:bottom-6 sm:left-6 sm:h-20 sm:w-20"
+        />
+        <LoveCornerFlourish
+          tone="gold"
+          className="pointer-events-none absolute right-4 bottom-4 z-0 h-16 w-16 -scale-x-100 -scale-y-100 opacity-[0.2] sm:right-6 sm:bottom-6 sm:h-20 sm:w-20"
+        />
+
         <Reveal>
-          <div className="mx-auto max-w-[540px] border-t border-[#5C0A14]/18 pt-10">
+          <div className="relative z-10 mx-auto max-w-[540px] border-t border-[#5C0A14]/18 pt-10">
             <div className="mx-auto mb-5 flex h-11 w-11 items-center justify-center rounded-full border border-[#5C0A14]/30 bg-[#FAF6F0] font-serif text-xs font-semibold tracking-[0.14em] text-[#5C0A14]">
               T&amp;Q
             </div>

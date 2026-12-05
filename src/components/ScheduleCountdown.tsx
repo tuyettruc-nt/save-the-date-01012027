@@ -4,6 +4,7 @@ import {
   motion,
   useReducedMotion,
   useScroll,
+  useSpring,
   useTransform,
 } from 'motion/react';
 import { WeddingConfigData } from '../config/weddingConfig';
@@ -12,12 +13,15 @@ import {
   getVietnameseWeekday,
   parseDdMmYyyy,
 } from '../utils/lunarCalendar';
-import { BotanicalWatermarkLeft } from './FloralOrnaments';
+import {
+  LineArtHeartCluster,
+  LoveThreadRibbon,
+} from './FloralOrnaments';
+import { FloatingLoveMotif } from './PaperAmbientLayer';
 import { Reveal } from './Reveal';
 
 interface ScheduleCountdownProps {
   config: WeddingConfigData;
-  onOpenRsvpAction: () => void;
 }
 
 interface TimeRemaining {
@@ -89,14 +93,12 @@ function downloadIcsFile(config: WeddingConfigData) {
 
 const WEEKDAY_HEADERS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-export function ScheduleCountdown({
-  config,
-  onOpenRsvpAction,
-}: ScheduleCountdownProps) {
+export function ScheduleCountdown({ config }: ScheduleCountdownProps) {
   const [timeLeft, setTimeLeft] = useState<TimeRemaining>(() =>
     getTimeRemaining(config.targetIsoDate)
   );
   const sectionRef = useRef<HTMLElement | null>(null);
+  const calendarRef = useRef<HTMLDivElement | null>(null);
   const prefersReduced = useReducedMotion();
 
   const { scrollYProgress } = useScroll({
@@ -104,9 +106,29 @@ export function ScheduleCountdown({
     offset: ['start end', 'end start'],
   });
 
-  // Gentle botanical parallax along the left margin
-  const botanicalY = useTransform(scrollYProgress, [0, 1], [-22, 26]);
-  const botanicalRotate = useTransform(scrollYProgress, [0, 1], [-1.2, 1.2]);
+  // Gentle scroll parallax along the left margin
+  const threadY = useTransform(scrollYProgress, [0, 1], [-20, 24]);
+
+  // Smooth, non-blocking scroll-linked zoom spotlight on the "Tháng 1 / 2027" calendar
+  const { scrollYProgress: calendarScrollProgress } = useScroll({
+    target: calendarRef,
+    offset: ['start end', 'end start'],
+  });
+  const smoothCalendarProgress = useSpring(calendarScrollProgress, {
+    stiffness: 115,
+    damping: 22,
+    mass: 0.65,
+  });
+  const calendarZoomScale = useTransform(
+    smoothCalendarProgress,
+    [0, 0.34, 0.5, 0.66, 1],
+    [1, 1, 1.075, 1, 1]
+  );
+  const calendarGlowOpacity = useTransform(
+    smoothCalendarProgress,
+    [0, 0.34, 0.5, 0.66, 1],
+    [0, 0, 1, 0, 0]
+  );
 
   useEffect(() => {
     setTimeLeft(getTimeRemaining(config.targetIsoDate));
@@ -136,173 +158,207 @@ export function ScheduleCountdown({
       id="lich-trinh"
       className="relative overflow-hidden px-4 py-8 sm:px-8 sm:py-12"
     >
-      {/* Soft Botanical Watermark on Left Side with Subtle Scroll Parallax */}
+      {/* Flowing Love-Thread Curve along Left Margin */}
       <motion.div
         aria-hidden="true"
-        style={
-          prefersReduced
-            ? undefined
-            : { y: botanicalY, rotate: botanicalRotate }
-        }
-        className="pointer-events-none absolute top-20 -left-10 h-[360px] w-[220px] sm:-left-6 sm:h-[430px] sm:w-[260px]"
+        style={prefersReduced ? undefined : { y: threadY }}
+        className="pointer-events-none absolute top-16 -left-4 z-0 h-[270px] w-[135px] opacity-[0.17] sm:left-0 sm:h-[310px] sm:w-[155px]"
       >
-        <BotanicalWatermarkLeft className="h-full w-full" />
+        <motion.div
+          animate={
+            prefersReduced
+              ? undefined
+              : { y: [0, -7, 0], rotate: [-1.8, 1.8, -1.8] }
+          }
+          transition={{ duration: 9.4, repeat: Infinity, ease: 'easeInOut' }}
+          className="h-full w-full"
+        >
+          <LoveThreadRibbon tone="taupe" className="h-full w-full" />
+        </motion.div>
       </motion.div>
 
+      {/* Staggered Right-Margin Line-Art Heart Cluster */}
+      <FloatingLoveMotif
+        swayAngle={2.2}
+        floatY={8}
+        duration={9}
+        delay={0.6}
+        parallaxDistance={24}
+        className="absolute right-0 bottom-10 z-0 h-[200px] w-[130px] opacity-[0.18] sm:right-1 sm:h-[230px] sm:w-[145px]"
+      >
+        <LineArtHeartCluster tone="gold" className="h-full w-full" />
+      </FloatingLoveMotif>
+
       <Reveal yOffset={22}>
-        {/* Framed Reception Card */}
-        <div className="relative z-10 mx-auto max-w-[540px] rounded-xl border border-[#5C0A14]/70 bg-[#FAF6F0]/55 px-5 py-9 sm:px-10 sm:py-12 text-center shadow-[0_10px_32px_rgba(92,10,20,0.04)]">
-          <Reveal delay={0.04} yOffset={16}>
-            <h2 className="font-serif text-lg sm:text-xl font-semibold uppercase tracking-[0.14em] text-[#5C0A14]">
-              {reception.title}
-            </h2>
+        {/* Elevated Double-Bordered Warm Ivory Card */}
+        <div className="relative z-10 mx-auto max-w-[540px] rounded-2xl border-[1.5px] border-[#5C0A14]/80 bg-[#FFFDF9] p-[5px] shadow-[0_22px_54px_rgba(92,10,20,0.13)]">
+          <div className="rounded-[11px] border border-[#5C0A14]/35 bg-[#FFFDF9] px-5 py-9 sm:px-9 sm:py-11 text-center">
+            <Reveal delay={0.04} yOffset={16}>
+              <h2 className="font-serif text-lg sm:text-xl font-semibold uppercase tracking-[0.14em] text-[#5C0A14]">
+                {reception.title}
+              </h2>
 
-            <p className="mt-4 font-serif text-sm sm:text-base uppercase tracking-[0.14em] text-[#5C0A14]/90">
-              TIỆC CƯỚI SẼ DIỄN RA VÀO LÚC:
-            </p>
-          </Reveal>
-
-          <Reveal delay={0.1} yOffset={18}>
-            <p className="mt-4 font-serif text-3xl sm:text-[2.2rem] font-normal tracking-wide text-[#5C0A14]/80 tabular-nums">
-              {reception.mainTime}
-            </p>
-
-            {/* Weekday | Day | Month Lockup */}
-            <div className="mt-4 flex items-center justify-center gap-4 sm:gap-5 text-[#5C0A14] tabular-nums">
-              <span className="font-serif text-xs sm:text-sm uppercase tracking-[0.18em] text-[#5C0A14]/90">
-                {weekdayLabel}
-              </span>
-              <span className="h-7 w-px bg-[#5C0A14]/55" />
-              <span className="font-serif text-3xl sm:text-4xl font-normal leading-none">
-                {String(parsedDate.day).padStart(2, '0')}
-              </span>
-              <span className="h-7 w-px bg-[#5C0A14]/55" />
-              <span className="font-serif text-xs sm:text-sm uppercase tracking-[0.18em] text-[#5C0A14]/90">
-                THÁNG {String(parsedDate.month).padStart(2, '0')}
-              </span>
-            </div>
-
-            <p className="mt-3 font-serif text-xl sm:text-2xl font-normal tracking-wider text-[#5C0A14] tabular-nums">
-              {parsedDate.year}
-            </p>
-
-            {reception.lunarDateText && (
-              <p className="mt-3 font-serif text-[11px] sm:text-xs uppercase tracking-[0.18em] text-[#5C0A14]/70">
-                {reception.lunarDateText}
+              <p className="mt-4 font-serif text-sm sm:text-base uppercase tracking-[0.14em] text-[#5C0A14]/90">
+                TIỆC CƯỚI SẼ DIỄN RA VÀO LÚC:
               </p>
-            )}
+            </Reveal>
 
-            {/* Welcome & Banquet Times */}
-            <div className="mt-6 space-y-1 text-[#5C0A14]">
-              <p className="font-serif text-[11px] uppercase tracking-[0.2em] text-[#7C3A42]">
-                ĐÓN KHÁCH · KHAI TIỆC
+            <Reveal delay={0.1} yOffset={18}>
+              <p className="mt-4 font-serif text-3xl sm:text-[2.2rem] font-normal tracking-wide text-[#5C0A14]/85 tabular-nums">
+                {reception.mainTime}
               </p>
-              <p className="font-serif text-base sm:text-lg tracking-wide text-[#5C0A14] tabular-nums">
-                {reception.welcomeTime} &nbsp;|&nbsp; {reception.banquetTime}
-              </p>
-            </div>
 
-            {/* Inline Live Countdown */}
-            <div className="mt-6 space-y-1">
-              <p className="font-serif text-sm text-[#7C3A42]">Cùng đếm ngược</p>
-              <p className="font-serif text-base sm:text-lg font-medium text-[#5C0A14] tabular-nums">
-                {timeLeft.isPast
-                  ? 'Ngày trọng đại đã điểm'
-                  : `${timeLeft.days} ngày ${timeLeft.hours} giờ ${timeLeft.minutes} phút ${timeLeft.seconds} giây`}
-              </p>
-            </div>
-          </Reveal>
-
-          {/* Solid Deep Burgundy Monthly Calendar Box */}
-          <Reveal delay={0.16} yOffset={20}>
-            <div className="mx-auto mt-7 max-w-[360px] rounded-lg bg-[#5C0A14] px-5 py-6 text-[#FAF6F0] shadow-[0_14px_32px_rgba(64,6,13,0.18)]">
-              <h3 className="font-serif text-xl sm:text-2xl italic font-normal tracking-wide text-[#FAF6F0]">
-                Tháng {parsedDate.month} / {parsedDate.year}
-              </h3>
-
-              {/* Weekday Headers */}
-              <div className="mt-4 grid grid-cols-7 gap-1 border-b border-[#FAF6F0]/45 pb-2.5 text-center">
-                {WEEKDAY_HEADERS.map((wd) => (
-                  <div
-                    key={wd}
-                    className="font-serif text-[11px] font-medium uppercase tracking-wider text-[#FAF6F0]/90"
-                  >
-                    {wd}
-                  </div>
-                ))}
+              {/* Weekday | Day | Month Lockup */}
+              <div className="mt-4 flex items-center justify-center gap-4 sm:gap-5 text-[#5C0A14] tabular-nums">
+                <span className="font-serif text-xs sm:text-sm uppercase tracking-[0.18em] text-[#5C0A14]/90">
+                  {weekdayLabel}
+                </span>
+                <span className="h-7 w-px bg-[#5C0A14]/55" />
+                <span className="font-serif text-3xl sm:text-4xl font-normal leading-none">
+                  {String(parsedDate.day).padStart(2, '0')}
+                </span>
+                <span className="h-7 w-px bg-[#5C0A14]/55" />
+                <span className="font-serif text-xs sm:text-sm uppercase tracking-[0.18em] text-[#5C0A14]/90">
+                  THÁNG {String(parsedDate.month).padStart(2, '0')}
+                </span>
               </div>
 
-              {/* Days Grid */}
-              <div className="mt-3 grid grid-cols-7 gap-1 text-center">
-                {monthGrid.map((dayNum, idx) => {
-                  if (dayNum === null) {
-                    return <div key={`empty-${idx}`} className="h-8" />;
+              <p className="mt-3 font-serif text-xl sm:text-2xl font-normal tracking-wider text-[#5C0A14] tabular-nums">
+                {parsedDate.year}
+              </p>
+
+              {reception.lunarDateText && (
+                <p className="mt-3 font-serif text-[11px] sm:text-xs uppercase tracking-[0.18em] text-[#5C0A14]/70">
+                  {reception.lunarDateText}
+                </p>
+              )}
+
+              {/* Welcome & Banquet Times */}
+              <div className="mt-6 space-y-1 text-[#5C0A14]">
+                <p className="font-serif text-[11px] uppercase tracking-[0.2em] text-[#7C3A42]">
+                  ĐÓN KHÁCH · KHAI TIỆC
+                </p>
+                <p className="font-serif text-base sm:text-lg tracking-wide text-[#5C0A14] tabular-nums">
+                  {reception.welcomeTime} &nbsp;|&nbsp; {reception.banquetTime}
+                </p>
+              </div>
+
+              {/* Inline Live Countdown */}
+              <div className="mt-6 space-y-1">
+                <p className="font-serif text-sm text-[#7C3A42]">Cùng đếm ngược</p>
+                <p className="font-serif text-base sm:text-lg font-medium text-[#5C0A14] tabular-nums">
+                  {timeLeft.isPast
+                    ? 'Ngày trọng đại đã điểm'
+                    : `${timeLeft.days} ngày ${timeLeft.hours} giờ ${timeLeft.minutes} phút ${timeLeft.seconds} giây`}
+                </p>
+              </div>
+            </Reveal>
+
+            {/* Solid Deep Burgundy Monthly Calendar Box with Smooth Scroll Spotlight Zoom */}
+            <Reveal delay={0.16} yOffset={20}>
+              <div ref={calendarRef} className="mx-auto mt-7 max-w-[360px]">
+                <motion.div
+                  style={
+                    prefersReduced ? undefined : { scale: calendarZoomScale }
                   }
-                  const isWeddingDay = dayNum === parsedDate.day;
-                  return (
-                    <div
-                      key={`day-${dayNum}`}
-                      className="flex h-8 items-center justify-center"
-                    >
-                      {isWeddingDay ? (
-                        <span
-                          title="Ngày Cưới Quang Thịnh & Như Quỳnh"
-                          className="relative flex h-8 w-8 items-center justify-center"
+                  className="relative rounded-lg bg-[#5C0A14] px-5 py-6 text-[#FAF6F0] shadow-[0_14px_32px_rgba(64,6,13,0.18)] will-change-transform"
+                >
+                  {/* GPU-only opacity glow halo during center-viewport spotlight */}
+                  {!prefersReduced && (
+                    <motion.div
+                      aria-hidden="true"
+                      style={{ opacity: calendarGlowOpacity }}
+                      className="pointer-events-none absolute inset-0 rounded-lg shadow-[0_26px_60px_rgba(92,10,20,0.42)] ring-2 ring-[#5C0A14]/25"
+                    />
+                  )}
+
+                  <h3 className="relative z-10 font-serif text-xl sm:text-2xl italic font-normal tracking-wide text-[#FAF6F0]">
+                    Tháng {parsedDate.month} / {parsedDate.year}
+                  </h3>
+
+                  {/* Weekday Headers */}
+                  <div className="relative z-10 mt-4 grid grid-cols-7 gap-1 border-b border-[#FAF6F0]/45 pb-2.5 text-center">
+                    {WEEKDAY_HEADERS.map((wd) => (
+                      <div
+                        key={wd}
+                        className="font-serif text-[11px] font-medium uppercase tracking-wider text-[#FAF6F0]/90"
+                      >
+                        {wd}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Days Grid */}
+                  <div className="relative z-10 mt-3 grid grid-cols-7 gap-1 text-center">
+                    {monthGrid.map((dayNum, idx) => {
+                      if (dayNum === null) {
+                        return <div key={`empty-${idx}`} className="h-8" />;
+                      }
+                      const isWeddingDay = dayNum === parsedDate.day;
+                      return (
+                        <div
+                          key={`day-${dayNum}`}
+                          className="flex h-8 items-center justify-center"
                         >
-                          {/* Subtle Soft Expanding Halo Ring */}
-                          {!prefersReduced && (
-                            <motion.span
-                              aria-hidden="true"
-                              animate={{
-                                scale: [0.85, 1.45],
-                                opacity: [0.42, 0],
-                              }}
-                              transition={{
-                                duration: 2.6,
-                                repeat: Infinity,
-                                ease: 'easeOut',
-                              }}
-                              className="absolute inset-0 rounded-full border border-[#FAF6F0]/70"
-                            />
-                          )}
-                          {/* Delicate Heartbeat Pulse on Wedding Day */}
-                          <motion.span
-                            animate={
-                              prefersReduced
-                                ? undefined
-                                : {
-                                    scale: [1, 1.12, 1.03, 1.14, 1],
-                                  }
-                            }
-                            transition={{
-                              duration: 2.6,
-                              repeat: Infinity,
-                              ease: 'easeInOut',
-                            }}
-                            className="relative flex h-7 w-7 items-center justify-center"
-                          >
-                            <Heart className="h-7 w-7 fill-[#FAF6F0] text-[#FAF6F0]" />
-                            <span className="absolute inset-0 flex items-center justify-center pb-0.5 text-[11px] font-bold text-[#5C0A14] tabular-nums">
+                          {isWeddingDay ? (
+                            <span
+                              title="Ngày Cưới Quang Thịnh & Như Quỳnh"
+                              className="relative flex h-8 w-8 items-center justify-center"
+                            >
+                              {/* Subtle Soft Expanding Halo Ring */}
+                              {!prefersReduced && (
+                                <motion.span
+                                  aria-hidden="true"
+                                  animate={{
+                                    scale: [0.85, 1.45],
+                                    opacity: [0.42, 0],
+                                  }}
+                                  transition={{
+                                    duration: 2.6,
+                                    repeat: Infinity,
+                                    ease: 'easeOut',
+                                  }}
+                                  className="absolute inset-0 rounded-full border border-[#FAF6F0]/70"
+                                />
+                              )}
+                              {/* Delicate Heartbeat Pulse on Wedding Day */}
+                              <motion.span
+                                animate={
+                                  prefersReduced
+                                    ? undefined
+                                    : {
+                                        scale: [1, 1.12, 1.03, 1.14, 1],
+                                      }
+                                }
+                                transition={{
+                                  duration: 2.6,
+                                  repeat: Infinity,
+                                  ease: 'easeInOut',
+                                }}
+                                className="relative flex h-7 w-7 items-center justify-center"
+                              >
+                                <Heart className="h-7 w-7 fill-[#FAF6F0] text-[#FAF6F0]" />
+                                <span className="absolute inset-0 flex items-center justify-center pb-0.5 text-[11px] font-bold text-[#5C0A14] tabular-nums">
+                                  {dayNum}
+                                </span>
+                              </motion.span>
+                            </span>
+                          ) : (
+                            <span className="font-serif text-xs sm:text-[13px] text-[#FAF6F0]/90 tabular-nums">
                               {dayNum}
                             </span>
-                          </motion.span>
-                        </span>
-                      ) : (
-                        <span className="font-serif text-xs sm:text-[13px] text-[#FAF6F0]/90 tabular-nums">
-                          {dayNum}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </motion.div>
               </div>
-            </div>
-          </Reveal>
+            </Reveal>
 
-          {/* Add to Calendar Links + RSVP Pill CTA */}
-          <Reveal delay={0.22} yOffset={16}>
-            <div className="mt-7 flex flex-col items-center gap-5">
-              <div className="flex flex-wrap items-center justify-center gap-4 text-xs sm:text-sm font-serif">
+            {/* Add to Calendar Links */}
+            <Reveal delay={0.22} yOffset={16}>
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-4 text-xs sm:text-sm font-serif">
                 <a
                   href={buildGoogleCalendarUrl(config)}
                   target="_blank"
@@ -322,16 +378,8 @@ export function ScheduleCountdown({
                   Lưu tệp (.ics)
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={onOpenRsvpAction}
-                className="inline-flex cursor-pointer items-center justify-center rounded-full bg-[#5C0A14] px-8 py-3 font-serif text-xs sm:text-sm font-medium uppercase tracking-[0.16em] text-[#FAF6F0] shadow-[0_8px_22px_rgba(64,6,13,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#6B0F1A] active:scale-[0.98] whitespace-nowrap"
-              >
-                XÁC NHẬN THAM DỰ
-              </button>
-            </div>
-          </Reveal>
+            </Reveal>
+          </div>
         </div>
       </Reveal>
     </section>

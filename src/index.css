@@ -24,6 +24,10 @@
   body {
     overflow-x: hidden;
     background-color: #FAF6F0;
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(255, 253, 249, 0.72) 0%, transparent 65%),
+      radial-gradient(circle at 18% 28%, rgba(181, 143, 82, 0.055) 0%, transparent 45%),
+      radial-gradient(circle at 84% 68%, rgba(92, 10, 20, 0.03) 0%, transparent 48%);
     color: #5C0A14;
   }
 
@@ -33,13 +37,28 @@
   }
 }
 
+/* Fine-art cotton paper surface with subtle tactile grain & warm edge depth */
 .wedding-paper-surface {
+  position: relative;
   background-color: #F4EDE2;
   background-image:
-    radial-gradient(rgba(92, 10, 20, 0.028) 0.65px, transparent 0.65px),
-    radial-gradient(rgba(160, 125, 86, 0.04) 0.75px, #F4EDE2 0.75px);
-  background-size: 22px 22px, 31px 31px;
-  background-position: 0 0, 11px 15px;
+    radial-gradient(ellipse at 50% 12%, rgba(255, 253, 249, 0.55) 0%, transparent 55%),
+    radial-gradient(ellipse at 50% 88%, rgba(226, 211, 188, 0.35) 0%, transparent 60%),
+    radial-gradient(rgba(92, 10, 20, 0.03) 0.65px, transparent 0.65px),
+    radial-gradient(rgba(160, 125, 86, 0.045) 0.75px, transparent 0.75px);
+  background-size: 100% 100%, 100% 100%, 22px 22px, 31px 31px;
+  background-position: 0 0, 0 0, 0 0, 11px 15px;
+  box-shadow:
+    inset 0 0 90px rgba(154, 119, 82, 0.09),
+    inset 1px 0 0 rgba(92, 10, 20, 0.06),
+    inset -1px 0 0 rgba(92, 10, 20, 0.06),
+    0 0 65px rgba(92, 10, 20, 0.06);
+}
+
+.wedding-paper-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='paperNoise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.45  0 0 0 0 0.32  0 0 0 0 0.22  0 0 0 0.085 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paperNoise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 220px 220px;
 }
 
 /* Custom Leaflet Theme Integration for Warm Beige & Burgundy */

@@ -15,6 +15,10 @@ import { RsvpAndGuestbook } from './components/RsvpAndGuestbook';
 import { GiftBoxAndFooter } from './components/GiftBoxAndFooter';
 import { MusicPlayer } from './components/MusicPlayer';
 import { EditManagerWorkspace } from './components/EditManagerWorkspace';
+import {
+  OuterBackdropLineArt,
+  PaperAmbientLayer,
+} from './components/PaperAmbientLayer';
 
 export default function App() {
   const initialQuery = parseGuestQueryFromUrl();
@@ -31,14 +35,10 @@ export default function App() {
 
   // Active guest personalization state
   const [activeGuestName, setActiveGuestName] = useState(initialQuery.guestName);
-  const [activeGuestLimit, setActiveGuestLimit] = useState<number | null>(
-    initialQuery.guestLimit
-  );
 
   // Published view interaction states
   const [envelopeOpen, setEnvelopeOpen] = useState(false);
   const [musicStartSignal, setMusicStartSignal] = useState(0);
-  const [rsvpPopupOpen, setRsvpPopupOpen] = useState(false);
 
   // Sync URL navigation (/edit, #/edit, ?view=edit, and ?guest=...) on browser back/forward
   useEffect(() => {
@@ -46,7 +46,6 @@ export default function App() {
       const parsed = parseGuestQueryFromUrl();
       setViewMode(parsed.initialMode);
       setActiveGuestName(parsed.guestName);
-      setActiveGuestLimit(parsed.guestLimit);
     };
 
     window.addEventListener('popstate', syncFromLocation);
@@ -71,7 +70,6 @@ export default function App() {
       window.history.pushState({}, '', url.toString());
     }
     setActiveGuestName(guestName ? guestName.trim() : '');
-    setActiveGuestLimit(limit ?? null);
     setViewMode('published');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -103,17 +101,6 @@ export default function App() {
     navigateToPublishedRoot(guestName, limit);
   };
 
-  const handleOpenRsvpAction = () => {
-    if (publishedConfig.rsvpSettings.displayMode === 'inline') {
-      const inlineTarget = document.getElementById('xac-nhan-inline');
-      if (inlineTarget) {
-        inlineTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
-      }
-    }
-    setRsvpPopupOpen(true);
-  };
-
   if (viewMode === 'edit') {
     return (
       <EditManagerWorkspace
@@ -129,7 +116,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#5C0A14]">
+    <div className="relative min-h-screen bg-[#FAF6F0] text-[#5C0A14]">
+      {/* Subtle Desktop Outer-Margin Botanical Line-Art */}
+      <OuterBackdropLineArt />
+
       {/* 1. Envelope Intro Overlay */}
       <EnvelopeIntro
         config={publishedConfig}
@@ -143,11 +133,14 @@ export default function App() {
       <div
         className={
           envelopeOpen
-            ? 'opacity-100 transition-opacity duration-500'
-            : 'opacity-0'
+            ? 'relative z-10 opacity-100 transition-opacity duration-500'
+            : 'relative z-10 opacity-0'
         }
       >
-        <main className="wedding-paper-surface mx-auto min-h-screen max-w-[780px] shadow-[0_0_60px_rgba(92,10,20,0.06)]">
+        <main className="wedding-paper-surface relative mx-auto min-h-screen max-w-[780px] overflow-x-clip">
+          {/* Fine-art cotton paper grain & sparse drifting golden dust/petals */}
+          <PaperAmbientLayer />
+
           <HeroSection
             config={publishedConfig}
             guestName={activeGuestName}
@@ -159,20 +152,11 @@ export default function App() {
 
           <PhotoGallery photos={publishedConfig.gallery} />
 
-          <ScheduleCountdown
-            config={publishedConfig}
-            onOpenRsvpAction={handleOpenRsvpAction}
-          />
+          <ScheduleCountdown config={publishedConfig} />
 
           <VenueMapSection config={publishedConfig} />
 
-          <RsvpAndGuestbook
-            config={publishedConfig}
-            initialGuestName={activeGuestName}
-            initialGuestLimit={activeGuestLimit}
-            popupOpen={rsvpPopupOpen}
-            onSetPopupOpen={setRsvpPopupOpen}
-          />
+          <RsvpAndGuestbook initialGuestName={activeGuestName} />
 
           <GiftBoxAndFooter
             config={publishedConfig}

@@ -1,16 +1,21 @@
-import { useRef, useState } from 'react';
+import { PointerEvent, useRef, useState } from 'react';
 import {
   motion,
+  useMotionValue,
   useReducedMotion,
   useScroll,
+  useSpring,
   useTransform,
 } from 'motion/react';
 import { WeddingConfigData } from '../config/weddingConfig';
 import {
-  BotanicalWatermarkLeft,
   EditorialDividerOrnament,
   GoldWaxSeal,
+  LineArtHeartCluster,
+  LoveCornerFlourish,
+  LoveThreadRibbon,
 } from './FloralOrnaments';
+import { FloatingLoveMotif } from './PaperAmbientLayer';
 import { LUXURY_EASE } from './Reveal';
 
 interface HeroSectionProps {
@@ -36,12 +41,48 @@ export function HeroSection({
     offset: ['start start', 'end start'],
   });
 
-  // Subtle GPU-only scroll parallax layers
-  const botanicalParallaxY = useTransform(scrollYProgress, [0, 1], [0, 48]);
-  const envelopeParallaxY = useTransform(scrollYProgress, [0, 1], [0, -16]);
-  const leftPolaroidParallaxY = useTransform(scrollYProgress, [0, 1], [0, -24]);
-  const rightPolaroidParallaxY = useTransform(scrollYProgress, [0, 1], [0, -36]);
-  const namesParallaxY = useTransform(scrollYProgress, [0, 1], [0, 12]);
+  const smoothScroll = useSpring(scrollYProgress, {
+    stiffness: 110,
+    damping: 22,
+    mass: 0.55,
+  });
+
+  // Gentle pointer parallax on the open envelope stage
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const smoothPointerX = useSpring(pointerX, { stiffness: 150, damping: 24 });
+  const smoothPointerY = useSpring(pointerY, { stiffness: 150, damping: 24 });
+
+  // Multi-layer GPU scroll parallax & responsive polaroid spread
+  const threadParallaxY = useTransform(smoothScroll, [0, 1], [0, 42]);
+  const envelopeParallaxY = useTransform(smoothScroll, [0, 1], [0, -14]);
+  const flapScrollY = useTransform(smoothScroll, [0, 1], [0, -6]);
+  const leftPolaroidParallaxY = useTransform(smoothScroll, [0, 1], [0, -38]);
+  const rightPolaroidParallaxY = useTransform(smoothScroll, [0, 1], [0, -52]);
+  const leftScrollRotate = useTransform(smoothScroll, [0, 1], [0, -4.5]);
+  const rightScrollRotate = useTransform(smoothScroll, [0, 1], [0, 4]);
+  const sealScrollY = useTransform(smoothScroll, [0, 1], [0, -8]);
+  const namesParallaxY = useTransform(smoothScroll, [0, 1], [0, 14]);
+
+  // Pointer micro-parallax offsets for depth
+  const leftPointerX = useTransform(smoothPointerX, [-1, 1], [-5, 5]);
+  const leftPointerY = useTransform(smoothPointerY, [-1, 1], [-4, 4]);
+  const rightPointerX = useTransform(smoothPointerX, [-1, 1], [6, -6]);
+  const rightPointerY = useTransform(smoothPointerY, [-1, 1], [-6, 6]);
+
+  const handleStagePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (prefersReduced || e.pointerType === 'touch') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const normX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const normY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    pointerX.set(Math.max(-1, Math.min(1, normX)));
+    pointerY.set(Math.max(-1, Math.min(1, normY)));
+  };
+
+  const handleStagePointerLeave = () => {
+    pointerX.set(0);
+    pointerY.set(0);
+  };
 
   const leftPhotoUrl =
     config.gallery[2]?.url || config.couple.heroPhotoUrl;
@@ -55,14 +96,46 @@ export function HeroSection({
       id="cap-doi"
       className="relative overflow-hidden px-4 pt-12 pb-10 sm:px-8 sm:pt-16 sm:pb-12 text-center"
     >
-      {/* Subtle Botanical Watermark on Left Paper Edge with Gentle Scroll Parallax */}
+      {/* Subtle Top Corner Hairline Flourishes with Petite Hearts */}
+      <LoveCornerFlourish
+        tone="gold"
+        className="pointer-events-none absolute top-4 left-4 h-16 w-16 opacity-[0.2] sm:top-6 sm:left-6 sm:h-20 sm:w-20"
+      />
+      <LoveCornerFlourish
+        tone="gold"
+        className="pointer-events-none absolute top-4 right-4 h-16 w-16 -scale-x-100 opacity-[0.2] sm:top-6 sm:right-6 sm:h-20 sm:w-20"
+      />
+
+      {/* Flowing Connecting Love-Thread Curve along Left Edge */}
       <motion.div
         aria-hidden="true"
-        style={prefersReduced ? undefined : { y: botanicalParallaxY }}
-        className="pointer-events-none absolute -top-4 -left-10 h-[360px] w-[220px] sm:-left-6 sm:h-[430px] sm:w-[260px]"
+        style={prefersReduced ? undefined : { y: threadParallaxY }}
+        className="pointer-events-none absolute top-8 -left-4 z-0 h-[280px] w-[140px] opacity-[0.18] sm:left-0 sm:h-[320px] sm:w-[160px]"
       >
-        <BotanicalWatermarkLeft className="h-full w-full" />
+        <motion.div
+          animate={
+            prefersReduced
+              ? undefined
+              : { y: [0, -7, 0], rotate: [-1.8, 1.8, -1.8] }
+          }
+          transition={{ duration: 9.2, repeat: Infinity, ease: 'easeInOut' }}
+          className="h-full w-full"
+        >
+          <LoveThreadRibbon tone="gold" className="h-full w-full" />
+        </motion.div>
       </motion.div>
+
+      {/* Floating Line-Art Heart Cluster on Right Margin */}
+      <FloatingLoveMotif
+        swayAngle={2.4}
+        floatY={9}
+        duration={8.8}
+        delay={0.7}
+        parallaxDistance={22}
+        className="absolute right-0 bottom-8 z-0 h-[195px] w-[125px] opacity-[0.19] sm:right-2 sm:h-[225px] sm:w-[140px]"
+      >
+        <LineArtHeartCluster tone="burgundy" className="h-full w-full" />
+      </FloatingLoveMotif>
 
       <div className="relative z-10 mx-auto max-w-[540px]">
         {/* Top Editorial Heading */}
@@ -85,16 +158,35 @@ export function HeroSection({
           )}
         </motion.div>
 
-        {/* Open Burgundy Envelope with Two Tilted Polaroid Photos & Wax Seal */}
+        {/* Open Burgundy Envelope with Two Dynamic Polaroid Photos & Wax Seal */}
         <motion.div
-          initial={prefersReduced ? false : { opacity: 0, y: 22 }}
-          animate={showEntrance ? { opacity: 1, y: 0 } : { opacity: 0, y: 22 }}
-          transition={{ duration: 0.8, delay: 0.16, ease: LUXURY_EASE }}
+          initial={prefersReduced ? false : { opacity: 0, y: 26, scale: 0.96 }}
+          animate={
+            showEntrance
+              ? { opacity: 1, y: 0, scale: 1 }
+              : { opacity: 0, y: 26, scale: 0.96 }
+          }
+          transition={{ duration: 0.85, delay: 0.14, ease: LUXURY_EASE }}
           style={prefersReduced ? undefined : { y: envelopeParallaxY }}
+          onPointerMove={handleStagePointerMove}
+          onPointerLeave={handleStagePointerLeave}
           className="relative mx-auto mt-10 sm:mt-12 w-[290px] sm:w-[340px] pt-24 sm:pt-28 pb-2"
         >
-          {/* Envelope Back Flap Peak (behind photos) */}
-          <div aria-hidden="true" className="relative mx-auto w-full">
+          {/* Envelope Back Flap Peak (hinges open cleanly on entrance + slight scroll lift) */}
+          <motion.div
+            aria-hidden="true"
+            initial={
+              prefersReduced ? false : { scaleY: 0.72, y: 14, opacity: 0.65 }
+            }
+            animate={
+              showEntrance
+                ? { scaleY: 1, y: 0, opacity: 1 }
+                : { scaleY: 0.72, y: 14, opacity: 0.65 }
+            }
+            transition={{ duration: 0.85, delay: 0.18, ease: LUXURY_EASE }}
+            style={prefersReduced ? undefined : { y: flapScrollY }}
+            className="relative mx-auto w-full origin-bottom"
+          >
             <svg
               viewBox="0 0 340 92"
               fill="none"
@@ -105,113 +197,151 @@ export function HeroSection({
                 fill="#4B070F"
               />
             </svg>
-          </div>
+          </motion.div>
 
           {/* Envelope Body Container */}
           <div className="relative h-[185px] sm:h-[215px] w-full rounded-b-[4px] bg-[#5C0A14] shadow-[0_22px_48px_rgba(64,6,13,0.22)]">
-            {/* Two Overlapping Polaroid Portraits emerging from the pocket */}
-            <div className="absolute inset-x-0 -top-[105px] sm:-top-[122px] z-10 flex items-start justify-center">
-              {/* Left Polaroid: entrance emerge + gentle float + scroll parallax */}
+            {/* Two Overlapping Polaroid Portraits emerging smoothly from the pocket */}
+            <div className="absolute inset-x-0 -top-[108px] sm:-top-[126px] z-10 flex items-start justify-center">
+              {/* Left Polaroid: scroll lift + gentle fan-out + pointer response */}
               <motion.div
-                style={prefersReduced ? undefined : { y: leftPolaroidParallaxY }}
-                className="relative z-20 -mr-7 sm:-mr-8 mt-7 sm:mt-8"
+                style={
+                  prefersReduced
+                    ? undefined
+                    : {
+                        y: leftPolaroidParallaxY,
+                        x: leftPointerX,
+                        rotate: leftScrollRotate,
+                      }
+                }
+                className="relative z-20 -mr-7 sm:-mr-8 mt-7 sm:mt-8 will-change-transform"
               >
                 <motion.div
-                  initial={
-                    prefersReduced
-                      ? false
-                      : { opacity: 0, y: 24, rotate: -14 }
-                  }
-                  animate={
-                    showEntrance
-                      ? { opacity: 1, y: 0, rotate: -10 }
-                      : { opacity: 0, y: 24, rotate: -14 }
-                  }
-                  transition={{ duration: 0.9, delay: 0.28, ease: LUXURY_EASE }}
-                  whileHover={
-                    prefersReduced ? undefined : { y: -6, rotate: -8 }
-                  }
-                  className="w-[148px] sm:w-[174px] bg-[#FFFDF9] p-[5px] sm:p-[6px] shadow-[0_14px_30px_rgba(32,4,7,0.24)]"
+                  style={prefersReduced ? undefined : { y: leftPointerY }}
                 >
                   <motion.div
+                    initial={
+                      prefersReduced
+                        ? false
+                        : { opacity: 0, y: 46, scale: 0.9, rotate: -3 }
+                    }
                     animate={
-                      prefersReduced || !showEntrance
-                        ? undefined
-                        : { y: [0, -3.5, 0] }
+                      showEntrance
+                        ? { opacity: 1, y: 0, scale: 1, rotate: -10.5 }
+                        : { opacity: 0, y: 46, scale: 0.9, rotate: -3 }
                     }
                     transition={{
-                      duration: 5.5,
-                      repeat: Infinity,
-                      ease: 'easeInOut',
+                      duration: 0.95,
+                      delay: 0.28,
+                      ease: LUXURY_EASE,
                     }}
-                    className="aspect-[3/4] w-full overflow-hidden bg-[#EDE4D5]"
+                    whileHover={
+                      prefersReduced
+                        ? undefined
+                        : { y: -9, scale: 1.03, rotate: -13 }
+                    }
+                    whileTap={prefersReduced ? undefined : { scale: 0.99 }}
+                    className="w-[148px] sm:w-[174px] cursor-pointer bg-[#FFFDF9] p-[5px] sm:p-[6px] shadow-[0_14px_30px_rgba(32,4,7,0.24)] transition-shadow duration-300 hover:shadow-[0_22px_40px_rgba(32,4,7,0.3)]"
                   >
-                    {!leftImgError ? (
-                      <img
-                        src={leftPhotoUrl}
-                        alt={config.couple.bride.fullName}
-                        referrerPolicy="no-referrer"
-                        onError={() => setLeftImgError(true)}
-                        className="h-full w-full object-cover object-top"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center font-serif text-xl italic text-[#5C0A14]">
-                        {config.couple.bride.shortName}
-                      </div>
-                    )}
+                    <motion.div
+                      animate={
+                        prefersReduced || !showEntrance
+                          ? undefined
+                          : { y: [0, -4, 0] }
+                      }
+                      transition={{
+                        duration: 5.4,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                      }}
+                      className="aspect-[3/4] w-full overflow-hidden bg-[#EDE4D5]"
+                    >
+                      {!leftImgError ? (
+                        <img
+                          src={leftPhotoUrl}
+                          alt={config.couple.bride.fullName}
+                          referrerPolicy="no-referrer"
+                          onError={() => setLeftImgError(true)}
+                          className="h-full w-full object-cover object-top"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center font-serif text-xl italic text-[#5C0A14]">
+                          {config.couple.bride.shortName}
+                        </div>
+                      )}
+                    </motion.div>
                   </motion.div>
                 </motion.div>
               </motion.div>
 
-              {/* Right Polaroid: staggered depth parallax + subtle sway */}
+              {/* Right Polaroid: staggered emerge + fan-out + deeper parallax */}
               <motion.div
-                style={prefersReduced ? undefined : { y: rightPolaroidParallaxY }}
-                className="relative z-10"
+                style={
+                  prefersReduced
+                    ? undefined
+                    : {
+                        y: rightPolaroidParallaxY,
+                        x: rightPointerX,
+                        rotate: rightScrollRotate,
+                      }
+                }
+                className="relative z-10 will-change-transform"
               >
                 <motion.div
-                  initial={
-                    prefersReduced
-                      ? false
-                      : { opacity: 0, y: 28, rotate: 11 }
-                  }
-                  animate={
-                    showEntrance
-                      ? { opacity: 1, y: 0, rotate: 7 }
-                      : { opacity: 0, y: 28, rotate: 11 }
-                  }
-                  transition={{ duration: 0.95, delay: 0.38, ease: LUXURY_EASE }}
-                  whileHover={
-                    prefersReduced ? undefined : { y: -6, rotate: 9 }
-                  }
-                  className="w-[150px] sm:w-[176px] bg-[#FFFDF9] p-[5px] sm:p-[6px] shadow-[0_14px_30px_rgba(32,4,7,0.22)]"
+                  style={prefersReduced ? undefined : { y: rightPointerY }}
                 >
                   <motion.div
+                    initial={
+                      prefersReduced
+                        ? false
+                        : { opacity: 0, y: 52, scale: 0.9, rotate: 2 }
+                    }
                     animate={
-                      prefersReduced || !showEntrance
-                        ? undefined
-                        : { y: [0, 3.5, 0] }
+                      showEntrance
+                        ? { opacity: 1, y: 0, scale: 1, rotate: 7.5 }
+                        : { opacity: 0, y: 52, scale: 0.9, rotate: 2 }
                     }
                     transition={{
-                      duration: 6.2,
-                      delay: 0.6,
-                      repeat: Infinity,
-                      ease: 'easeInOut',
+                      duration: 1.0,
+                      delay: 0.38,
+                      ease: LUXURY_EASE,
                     }}
-                    className="aspect-[3/4] w-full overflow-hidden bg-[#EDE4D5]"
+                    whileHover={
+                      prefersReduced
+                        ? undefined
+                        : { y: -9, scale: 1.03, rotate: 10.5 }
+                    }
+                    whileTap={prefersReduced ? undefined : { scale: 0.99 }}
+                    className="w-[150px] sm:w-[176px] cursor-pointer bg-[#FFFDF9] p-[5px] sm:p-[6px] shadow-[0_14px_30px_rgba(32,4,7,0.22)] transition-shadow duration-300 hover:shadow-[0_22px_40px_rgba(32,4,7,0.28)]"
                   >
-                    {!rightImgError ? (
-                      <img
-                        src={rightPhotoUrl}
-                        alt={config.couple.heroPhotoAlt}
-                        referrerPolicy="no-referrer"
-                        onError={() => setRightImgError(true)}
-                        className="h-full w-full object-cover object-center"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center font-serif text-xl italic text-[#5C0A14]">
-                        {config.couple.groom.shortName}
-                      </div>
-                    )}
+                    <motion.div
+                      animate={
+                        prefersReduced || !showEntrance
+                          ? undefined
+                          : { y: [0, 4, 0] }
+                      }
+                      transition={{
+                        duration: 6.1,
+                        delay: 0.55,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                      }}
+                      className="aspect-[3/4] w-full overflow-hidden bg-[#EDE4D5]"
+                    >
+                      {!rightImgError ? (
+                        <img
+                          src={rightPhotoUrl}
+                          alt={config.couple.heroPhotoAlt}
+                          referrerPolicy="no-referrer"
+                          onError={() => setRightImgError(true)}
+                          className="h-full w-full object-cover object-center"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center font-serif text-xl italic text-[#5C0A14]">
+                          {config.couple.groom.shortName}
+                        </div>
+                      )}
+                    </motion.div>
                   </motion.div>
                 </motion.div>
               </motion.div>
@@ -248,13 +378,18 @@ export function HeroSection({
 
             {/* Embossed Champagne Gold Wax Seal at Center Flap */}
             <motion.div
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.85 }}
+              initial={
+                prefersReduced
+                  ? false
+                  : { opacity: 0, scale: 0.78, rotate: -10 }
+              }
               animate={
                 showEntrance
-                  ? { opacity: 1, scale: 1 }
-                  : { opacity: 0, scale: 0.85 }
+                  ? { opacity: 1, scale: 1, rotate: 0 }
+                  : { opacity: 0, scale: 0.78, rotate: -10 }
               }
-              transition={{ duration: 0.65, delay: 0.48, ease: LUXURY_EASE }}
+              transition={{ duration: 0.7, delay: 0.46, ease: LUXURY_EASE }}
+              style={prefersReduced ? undefined : { y: sealScrollY }}
               className="pointer-events-none absolute left-1/2 top-[38%] z-40 h-12 w-12 sm:h-14 sm:w-14 -translate-x-1/2 -translate-y-1/2"
             >
               <GoldWaxSeal className="h-full w-full drop-shadow-[0_6px_12px_rgba(32,4,7,0.38)]" />

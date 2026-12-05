@@ -142,6 +142,11 @@ export const weddingStorage = {
         music: {
           ...base.music,
           ...(parsed.music || {}),
+          title:
+            parsed.music?.audioUrl?.trim()
+              ? parsed.music.title || base.music.title
+              : base.music.title,
+          audioUrl: parsed.music?.audioUrl?.trim() || base.music.audioUrl,
         },
       };
     } catch {

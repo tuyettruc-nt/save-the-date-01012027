@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Send, Copy, Check } from 'lucide-react';
 import { WeddingConfigData } from '../config/weddingConfig';
+import {
+  InterlockingHeartsLineArt,
+  LineArtHeartCluster,
+} from './FloralOrnaments';
+import { FloatingLoveMotif } from './PaperAmbientLayer';
 import { Reveal } from './Reveal';
 
 interface VenueMapSectionProps {
@@ -89,9 +94,32 @@ export function VenueMapSection({ config }: VenueMapSectionProps) {
   return (
     <section
       id="dia-diem"
-      className="px-4 py-10 sm:px-8 sm:py-14 text-center"
+      className="relative overflow-x-clip px-4 py-10 sm:px-8 sm:py-14 text-center"
     >
-      <div className="mx-auto max-w-[540px]">
+      {/* Left & Right Staggered Love Line-Art Accents */}
+      <FloatingLoveMotif
+        swayAngle={2}
+        floatY={7}
+        duration={9.1}
+        delay={0.3}
+        parallaxDistance={18}
+        className="absolute top-6 -left-4 z-0 h-[190px] w-[122px] opacity-[0.17] sm:left-0 sm:h-[215px] sm:w-[138px]"
+      >
+        <LineArtHeartCluster tone="burgundy" className="h-full w-full" />
+      </FloatingLoveMotif>
+
+      <FloatingLoveMotif
+        swayAngle={2.2}
+        floatY={9}
+        duration={8.7}
+        delay={1.0}
+        parallaxDistance={20}
+        className="absolute bottom-2 -right-4 z-0 h-[210px] w-[126px] -scale-x-100 opacity-[0.17] sm:right-1 sm:h-[235px] sm:w-[140px]"
+      >
+        <InterlockingHeartsLineArt tone="gold" className="h-full w-full" />
+      </FloatingLoveMotif>
+
+      <div className="relative z-10 mx-auto max-w-[540px]">
         <Reveal yOffset={18}>
           <h2 className="font-serif text-lg sm:text-xl font-semibold uppercase tracking-[0.14em] text-[#5C0A14]">
             TIỆC CƯỚI SẼ TỔ CHỨC TẠI

@@ -164,14 +164,14 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
       honorific: 'Ông Bà',
       father: 'Nguyễn Thông',
       mother: 'Bùi Thị Dã',
-      address: 'Phú Thuỷ - X. Phan Rí Cửa - Tỉnh Lâm Đồng',
+      address: 'Phú Thuỷ - X. Phan Rí Cửa\nTỉnh Lâm Đồng',
     },
     brideSide: {
       heading: 'Nhà gái',
       honorific: 'Ông Bà',
       father: 'Ngô Thành Tài',
       mother: 'Nguyễn Thị Bé Tư',
-      address: 'Thôn Hà Thuỷ 2 - X. Phan Rí Cửa - Tỉnh Lâm Đồng',
+      address: 'Thôn Hà Thuỷ 2 - X. Phan Rí Cửa\nTỉnh Lâm Đồng',
     },
   },
 
@@ -303,8 +303,8 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
   thankYouMessage: 'Sự hiện diện của quý khách là niềm vinh hạnh của gia đình chúng tôi!',
 
   music: {
-    title: 'Lễ Đường - Kai Đinh',
-    audioUrl: '',
+    title: 'Chỉ Cần Có Nhau',
+    audioUrl: '/assets/aistudio/Chi__Ca__n_Co__Nhau_e2d08747.mp3',
   },
 };
 

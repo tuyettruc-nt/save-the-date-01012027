@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Heart } from 'lucide-react';
 import { WeddingConfigData } from '../config/weddingConfig';
 import { parseDdMmYyyy } from '../utils/lunarCalendar';
-import { FloralClusterLeft, FloralClusterRight } from './FloralOrnaments';
+import { OrchidPearlEnvelope } from './FloralOrnaments';
+import { LUXURY_EASE } from './Reveal';
 
 interface EnvelopeIntroProps {
   config: WeddingConfigData;
@@ -42,17 +42,18 @@ export function EnvelopeIntro({
 
   const displayGuest = hasCustomGuest ? guestName.trim() : 'Quý khách';
 
-  const formattedDateText = useMemo(() => {
+  const dottedDateText = useMemo(() => {
+    if (config.shortDate) return config.shortDate;
     const parsed = parseDdMmYyyy(config.schedule.reception.date || config.dateNumeric);
-    return `${parsed.day} tháng ${parsed.month}, ${parsed.year}`;
-  }, [config.schedule.reception.date, config.dateNumeric]);
+    return `${String(parsed.day).padStart(2, '0')}.${String(parsed.month).padStart(2, '0')}.${parsed.year}`;
+  }, [config.shortDate, config.schedule.reception.date, config.dateNumeric]);
 
-  // Adaptive sizing so long guest names never break card geometry
+  // Adaptive sizing so long guest names never wrap awkwardly above the underline
   const guestSizeClass = useMemo(() => {
     const len = displayGuest.length;
-    if (len > 28) return 'text-sm sm:text-base';
-    if (len > 18) return 'text-base sm:text-lg';
-    return 'text-lg sm:text-xl';
+    if (len > 28) return 'text-xl sm:text-2xl';
+    if (len > 18) return 'text-2xl sm:text-[1.7rem]';
+    return 'text-[1.65rem] sm:text-[1.95rem]';
   }, [displayGuest]);
 
   const floatingHearts: FloatingHeartItem[] = useMemo(
@@ -91,7 +92,7 @@ export function EnvelopeIntro({
           exit={{
             opacity: 0,
             scale: prefersReduced ? 1 : 1.02,
-            transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] },
+            transition: { duration: 0.45, ease: LUXURY_EASE },
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#561118] px-4 py-6 sm:py-10 overflow-y-auto"
           style={{
@@ -139,16 +140,16 @@ export function EnvelopeIntro({
             </div>
           )}
 
-          {/* Square / Near-Square Cream Card Container */}
+          {/* Warm Cream Card matching the Orchid + Pearl Envelope Format while keeping existing tones */}
           <motion.div
-            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+            initial={prefersReduced ? false : { opacity: 0, y: 18, scale: 0.97 }}
             animate={{
               opacity: isOpening ? 0 : 1,
               y: isOpening ? -20 : 0,
               scale: isOpening ? 1.03 : 1,
             }}
-            transition={{ duration: 0.58, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-[470px] sm:max-w-[500px] my-auto"
+            transition={{ duration: 0.62, ease: LUXURY_EASE }}
+            className="relative z-10 w-full max-w-[460px] sm:max-w-[500px] my-auto"
           >
             <div
               onClick={handleTriggerOpen}
@@ -161,82 +162,51 @@ export function EnvelopeIntro({
                 }
               }}
               aria-label={`Mở thiệp cưới ${config.couple.groom.shortName} và ${config.couple.bride.shortName}`}
-              className="group relative flex min-h-[440px] sm:min-h-[490px] w-full cursor-pointer select-none flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#FAF5ED] px-8 py-9 sm:px-14 sm:py-11 text-center shadow-[0_30px_70px_rgba(24,3,6,0.48)] transition-shadow duration-300 hover:shadow-[0_34px_80px_rgba(24,3,6,0.58)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FAF5ED]"
+              className="group relative flex w-full cursor-pointer select-none flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#FAF5ED] px-6 py-8 sm:px-10 sm:py-10 text-center shadow-[0_30px_70px_rgba(24,3,6,0.48)] transition-shadow duration-300 hover:shadow-[0_34px_80px_rgba(24,3,6,0.58)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FAF5ED]"
             >
-              {/* Symmetric Floral Decorations on Left & Right Card Edges */}
-              <FloralClusterLeft className="pointer-events-none absolute -top-3 -left-6 h-48 w-32 sm:-top-2 sm:-left-2 sm:h-68 sm:w-44 opacity-95" />
-              <FloralClusterRight className="pointer-events-none absolute top-14 -right-6 h-48 w-32 sm:top-12 sm:-right-2 sm:h-68 sm:w-44 opacity-95" />
-
-              {/* Centered Editorial Text Stack */}
-              <div className="relative z-10 flex w-full max-w-[300px] flex-col items-center">
-                {/* Small Minimalist Heart Badge at Top */}
-                <div className="relative mb-5 flex h-12 w-12 items-center justify-center">
-                  {!prefersReduced && (
-                    <motion.span
-                      aria-hidden="true"
-                      animate={{
-                        scale: [1, 1.22, 1],
-                        opacity: [0.35, 0.08, 0.35],
-                      }}
-                      transition={{
-                        duration: 2.8,
-                        repeat: Infinity,
-                        ease: 'easeInOut',
-                      }}
-                      className="absolute inset-0 rounded-full border border-[#5C0A14]/40"
-                    />
-                  )}
-                  <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-[#4E0B13] shadow-[0_6px_16px_rgba(78,11,19,0.3)] transition-transform duration-300 group-hover:scale-105">
-                    <Heart className="h-4 w-4 fill-[#FAF5ED] text-[#FAF5ED]" />
-                  </span>
-                </div>
-
-                {/* Couple Names in Slender Classic Serif */}
-                <h1 className="font-serif text-[2rem] sm:text-[2.4rem] font-medium leading-[1.06] tracking-tight text-[#5C0A14]">
-                  <span className="block whitespace-nowrap">
-                    {config.couple.groom.shortName}
-                  </span>
-                  <span className="my-0.5 block text-base sm:text-lg font-normal text-[#6B1A24]">
-                    &amp;
-                  </span>
-                  <span className="block whitespace-nowrap">
-                    {config.couple.bride.shortName}
-                  </span>
-                </h1>
-
-                {/* Slender Hairline Divider with Small Fleuron */}
-                <div className="my-3.5 flex w-28 items-center justify-center gap-2.5">
-                  <span className="h-px flex-1 bg-[#5C0A14]/25" />
-                  <Heart className="h-2.5 w-2.5 fill-[#5C0A14]/65 text-[#5C0A14]/65" />
-                  <span className="h-px flex-1 bg-[#5C0A14]/25" />
-                </div>
-
-                {/* Date */}
-                <p className="font-serif text-base sm:text-[1.1rem] font-medium tracking-wide text-[#5C0A14]/90 tabular-nums">
-                  {formattedDateText}
+              {/* Top Section: "TRÂN TRỌNG KÍNH MỜI:" + Italic Underlined Guest Name */}
+              <div className="flex w-full max-w-[340px] flex-col items-center">
+                <p className="font-serif text-[11px] sm:text-xs font-medium uppercase tracking-[0.22em] text-[#5C0A14]/85">
+                  TRÂN TRỌNG KÍNH MỜI:
                 </p>
 
-                {/* Guest Invitation Section */}
-                <div className="mt-5 flex w-full flex-col items-center gap-2">
-                  <p className="font-serif text-sm sm:text-base tracking-wide text-[#6B1D26]">
-                    Thân Mời
-                  </p>
-
-                  <div className="max-w-[260px] rounded-lg bg-[#EFE7DB] px-6 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
-                    <p
-                      className={`font-sans font-semibold leading-snug text-[#5C0A14] break-words ${guestSizeClass}`}
-                    >
-                      {displayGuest}
-                    </p>
-                  </div>
-
-                  <p className="mt-0.5 font-sans text-xs sm:text-[13px] leading-relaxed text-[#6B1D26]/90">
-                    Đến dự buổi tiệc chung vui cùng gia đình
+                <div className="mt-2.5 w-full border-b border-[#5C0A14]/40 pb-1.5">
+                  <p
+                    className={`font-serif italic font-normal leading-snug text-[#5C0A14] break-words ${guestSizeClass}`}
+                  >
+                    {displayGuest}
                   </p>
                 </div>
+              </div>
 
-                {/* Contrast Pill CTA Button */}
-                <div className="mt-6">
+              {/* Centerpiece: Sealed Warm Beige Envelope with Ivory Orchids, Draped Pearl Chains & Gold Wax Seal */}
+              <motion.div
+                animate={
+                  prefersReduced
+                    ? undefined
+                    : { y: [0, -4, 0] }
+                }
+                transition={{
+                  duration: 5.2,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                }}
+                className="relative my-3 sm:my-4 w-full max-w-[340px] sm:max-w-[370px] transition-transform duration-300 group-hover:scale-[1.02]"
+              >
+                <OrchidPearlEnvelope className="mx-auto h-auto w-full" />
+              </motion.div>
+
+              {/* Bottom Section: Couple Names, Tracked Date (01.01.2027) & Open CTA */}
+              <div className="flex flex-col items-center">
+                <h1 className="font-serif text-xl sm:text-2xl font-medium tracking-wide text-[#5C0A14]">
+                  {config.couple.groom.shortName} &amp; {config.couple.bride.shortName}
+                </h1>
+
+                <p className="mt-1.5 font-serif text-lg sm:text-2xl font-normal tracking-[0.22em] text-[#5C0A14]/80 tabular-nums">
+                  {dottedDateText}
+                </p>
+
+                <div className="mt-5">
                   <span className="inline-flex items-center justify-center rounded-full border border-[#FAF5ED]/80 bg-gradient-to-b from-[#6B121D] to-[#490810] px-9 py-2.5 text-sm font-semibold tracking-wide text-[#FAF5ED] shadow-[0_8px_22px_rgba(78,11,19,0.28)] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_12px_28px_rgba(78,11,19,0.38)] whitespace-nowrap">
                     Mở thiệp
                   </span>

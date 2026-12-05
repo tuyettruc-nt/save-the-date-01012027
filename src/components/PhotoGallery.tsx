@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { GalleryPhoto } from '../config/weddingConfig';
+import {
+  EditorialDividerOrnament,
+  LineArtHeartCluster,
+  LoveThreadRibbon,
+} from './FloralOrnaments';
+import { FloatingLoveMotif } from './PaperAmbientLayer';
 import { LUXURY_EASE, Reveal } from './Reveal';
 
 interface PhotoGalleryProps {
@@ -62,15 +68,40 @@ export function PhotoGallery({ photos }: PhotoGalleryProps) {
   return (
     <section
       id="thu-vien"
-      className="px-2 py-12 sm:px-6 sm:py-16"
+      className="relative overflow-x-clip px-2 py-12 sm:px-6 sm:py-16"
     >
-      <Reveal yOffset={18}>
-        <h2 className="text-center font-serif text-lg sm:text-xl font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
-          ALBUM ẢNH
-        </h2>
-      </Reveal>
+      {/* Floating Line-Art Hearts & Love-Thread Accents flanking Album */}
+      <FloatingLoveMotif
+        swayAngle={2.2}
+        floatY={8}
+        duration={9}
+        delay={0.4}
+        parallaxDistance={18}
+        className="absolute top-6 -left-3 z-0 h-[195px] w-[125px] opacity-[0.17] sm:left-1 sm:h-[220px] sm:w-[140px]"
+      >
+        <LineArtHeartCluster tone="taupe" className="h-full w-full" />
+      </FloatingLoveMotif>
 
-      <Reveal delay={0.1} yOffset={22}>
+      <FloatingLoveMotif
+        swayAngle={1.9}
+        floatY={9}
+        duration={9.6}
+        delay={1.1}
+        parallaxDistance={22}
+        className="absolute bottom-4 -right-4 z-0 h-[240px] w-[120px] -scale-x-100 opacity-[0.17] sm:right-1 sm:h-[275px] sm:w-[138px]"
+      >
+        <LoveThreadRibbon tone="burgundy" className="h-full w-full" />
+      </FloatingLoveMotif>
+
+      <div className="relative z-10">
+        <Reveal yOffset={18}>
+          <h2 className="text-center font-serif text-lg sm:text-xl font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
+            ALBUM ẢNH
+          </h2>
+          <EditorialDividerOrnament className="mt-3" />
+        </Reveal>
+
+        <Reveal delay={0.1} yOffset={22}>
         {/* Smooth 3D Curved Coverflow Carousel */}
         <div
           className="relative mx-auto mt-7 flex h-[340px] sm:h-[420px] w-full max-w-[700px] items-center justify-center overflow-hidden"
@@ -189,7 +220,8 @@ export function PhotoGallery({ photos }: PhotoGalleryProps) {
             />
           ))}
         </div>
-      </Reveal>
+        </Reveal>
+      </div>
 
       {/* Fullscreen Lightbox with Smooth Crossfade */}
       <AnimatePresence>
