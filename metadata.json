@@ -1,0 +1,6 @@
+{
+  "name": "Quang Thịnh & Như Quỳnh — Wedding Invitation",
+  "description": "Thiệp cưới trực tuyến tối giản sang trọng của Quang Thịnh & Như Quỳnh — Thứ Sáu, ngày 1 tháng 1, 2027 tại Phan Rí Cửa, Lâm Đồng.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

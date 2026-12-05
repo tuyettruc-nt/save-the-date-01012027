@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-beige-bg: #F5EFE6;
+  --color-beige-soft: #F3ECE0;
+  --color-ivory-card: #FAF6F0;
+  --color-warm-white: #FFFDF9;
+  --color-burgundy: #5C0A14;
+  --color-burgundy-light: #6B0F1A;
+  --color-burgundy-muted: #7C3A42;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #FAF6F0;
+    color: #5C0A14;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: #FAF6F0;
+    color: #5C0A14;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+}
+
+.wedding-paper-surface {
+  background-color: #F4EDE2;
+  background-image:
+    radial-gradient(rgba(92, 10, 20, 0.028) 0.65px, transparent 0.65px),
+    radial-gradient(rgba(160, 125, 86, 0.04) 0.75px, #F4EDE2 0.75px);
+  background-size: 22px 22px, 31px 31px;
+  background-position: 0 0, 11px 15px;
+}
+
+/* Custom Leaflet Theme Integration for Warm Beige & Burgundy */
+.wedding-leaflet-container .leaflet-tile-pane {
+  filter: sepia(14%) saturate(90%) contrast(98%);
+}
+
+.wedding-leaflet-container .leaflet-control-zoom a {
+  background-color: #FAF6F0 !important;
+  color: #5C0A14 !important;
+  border-color: rgba(92, 10, 20, 0.25) !important;
+}
+
+.wedding-leaflet-container .leaflet-control-zoom a:hover {
+  background-color: #5C0A14 !important;
+  color: #FAF6F0 !important;
+}
+
+.wedding-leaflet-container .leaflet-popup-content-wrapper,
+.wedding-leaflet-container .leaflet-popup-tip {
+  background-color: #FAF6F0 !important;
+  color: #5C0A14 !important;
+  border: 1px solid rgba(92, 10, 20, 0.25);
+  box-shadow: 0 12px 30px rgba(92, 10, 20, 0.14);
+}
+
+.wedding-leaflet-container .leaflet-popup-close-button {
+  color: #5C0A14 !important;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #EDE4D5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(92, 10, 20, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(92, 10, 20, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
