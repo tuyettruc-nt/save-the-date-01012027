@@ -14,26 +14,6 @@ export interface CustomRsvpQuestion {
   options?: string[];
 }
 
-export interface GiftAccount {
-  id: string;
-  side: 'groom' | 'bride' | 'other';
-  sideLabel: string;
-  ownerName: string;
-  bankName: string;
-  accountNumber: string;
-  branch: string;
-  note: string;
-  qrPayload: string;
-  customQrImageUrl?: string;
-}
-
-export interface ExtraGiftMethod {
-  id: string;
-  title: string;
-  detail: string;
-  value: string;
-}
-
 export interface GuestInviteEntry {
   id: string;
   name: string;
@@ -122,8 +102,6 @@ export interface WeddingConfigData {
     customQuestions: CustomRsvpQuestion[];
   };
 
-  giftAccounts: GiftAccount[];
-  extraGiftMethods: ExtraGiftMethod[];
   thankYouMessage: string;
 
   music: {
@@ -153,7 +131,7 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
       title: 'Út Nữ',
     },
     heroPhotoUrl: '/src/assets/images/hero_couple_portrait_1795804286454.jpg',
-    heroPhotoAlt: 'Ảnh cưới Quang Thịnh và Như Quỳnh',
+    heroPhotoAlt: 'Ảnh cưới Như Quỳnh và Quang Thịnh',
   },
 
   families: {
@@ -256,51 +234,8 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
     ],
   },
 
-  giftAccounts: [
-    {
-      id: 'gift-groom',
-      side: 'groom',
-      sideLabel: 'Mừng Cưới Nhà Trai',
-      ownerName: 'NGUYEN HOANG QUANG THINH',
-      bankName: 'Vietcombank',
-      accountNumber: '1029 8845 0101',
-      branch: 'Chi nhánh Bình Thuận - Phan Rí Cửa',
-      note: 'Quang Thinh & Nhu Quynh 01.01.2027',
-      qrPayload:
-        'BANK:VCB|ACC:102988450101|NAME:NGUYEN HOANG QUANG THINH|NOTE:MUNG CUOI 01012027',
-      customQrImageUrl: '',
-    },
-    {
-      id: 'gift-bride',
-      side: 'bride',
-      sideLabel: 'Mừng Cưới Nhà Gái',
-      ownerName: 'NGO THI NHU QUYNH',
-      bankName: 'Techcombank',
-      accountNumber: '1903 7721 2027',
-      branch: 'Chi nhánh Lâm Đồng',
-      note: 'Chuc mung hanh phuc Quang Thinh - Nhu Quynh',
-      qrPayload:
-        'BANK:TCB|ACC:190377212027|NAME:NGO THI NHU QUYNH|NOTE:MUNG CUOI 01012027',
-      customQrImageUrl: '',
-    },
-  ],
-
-  extraGiftMethods: [
-    {
-      id: 'momo-couple',
-      title: 'Ví MoMo / ZaloPay',
-      detail: 'Chuyển khoản nhanh qua số điện thoại cô dâu & chú rể',
-      value: '0909 010 127',
-    },
-    {
-      id: 'direct-gift',
-      title: 'Trao gửi trực tiếp tại tiệc',
-      detail: 'Bàn đón khách tại Sảnh Chính - Nhà Hàng Tân Hải Hưng',
-      value: 'Từ 17:00 ngày 01/01/2027',
-    },
-  ],
-
-  thankYouMessage: 'Sự hiện diện của quý khách là niềm vinh hạnh của gia đình chúng tôi!',
+  thankYouMessage:
+    'Trân trọng cảm ơn quý khách đã dành thời gian quý báu đến chung vui và gửi những lời chúc phúc chân thành đến Như Quỳnh & Quang Thịnh. Sự hiện diện của quý khách chính là món quà vô giá trong ngày hạnh phúc của hai gia đình.',
 
   music: {
     title: 'Chỉ Cần Có Nhau',

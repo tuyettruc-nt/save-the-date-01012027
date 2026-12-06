@@ -35,7 +35,7 @@ const SEED_WISHES: GuestbookWish[] = [
     id: 'wish-seed-1',
     authorName: 'Gia Đình Anh Minh',
     message:
-      'Chúc Quang Thịnh và Như Quỳnh trăm năm hạnh phúc, luôn giữ trọn nụ cười dịu dàng như ngày hôm nay.',
+      'Chúc Như Quỳnh và Quang Thịnh trăm năm hạnh phúc, luôn giữ trọn nụ cười dịu dàng như ngày hôm nay.',
     createdAt: '2026-11-20T09:15:00+07:00',
   },
   {
@@ -49,7 +49,7 @@ const SEED_WISHES: GuestbookWish[] = [
     id: 'wish-seed-3',
     authorName: 'Nhóm Bạn Đại Học',
     message:
-      'Chúc mừng Út Nam & Út Nữ chính thức về chung một nhà. Mãi keo sơn, bình an và viên mãn nhé!',
+      'Chúc mừng Út Nữ & Út Nam chính thức về chung một nhà. Mãi keo sơn, bình an và viên mãn nhé!',
     createdAt: '2026-11-25T14:10:00+07:00',
   },
 ];

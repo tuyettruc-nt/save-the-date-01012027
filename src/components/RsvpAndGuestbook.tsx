@@ -106,11 +106,11 @@ export function RsvpAndGuestbook({ initialGuestName }: RsvpAndGuestbookProps) {
       id="loi-chuc"
       className="relative overflow-hidden px-4 py-12 sm:px-8 sm:py-16"
     >
-      {/* Floating Interlocking Hearts behind Guestbook Envelope */}
+      {/* Floating Interlocking Hearts behind Guestbook (kept well clear of card edges) */}
       <motion.div
         aria-hidden="true"
         style={prefersReduced ? undefined : { y: rightHeartsY }}
-        className="pointer-events-none absolute top-4 right-0 z-0 h-[220px] w-[135px] opacity-[0.17] sm:right-1 sm:h-[250px] sm:w-[150px]"
+        className="pointer-events-none absolute top-4 -right-10 z-0 hidden h-[195px] w-[100px] opacity-[0.13] sm:block sm:-right-7 sm:h-[220px] sm:w-[108px] md:-right-3"
       >
         <motion.div
           animate={
@@ -132,7 +132,7 @@ export function RsvpAndGuestbook({ initialGuestName }: RsvpAndGuestbookProps) {
         duration={8.8}
         delay={0.8}
         parallaxDistance={20}
-        className="absolute bottom-8 -left-4 z-0 h-[195px] w-[125px] opacity-[0.17] sm:left-0 sm:h-[225px] sm:w-[140px]"
+        className="absolute bottom-8 -left-10 z-0 hidden h-[175px] w-[94px] opacity-[0.13] sm:block sm:-left-7 sm:h-[200px] sm:w-[102px] md:-left-3"
       >
         <LineArtHeartCluster tone="burgundy" className="h-full w-full" />
       </FloatingLoveMotif>

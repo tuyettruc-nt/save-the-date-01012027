@@ -118,9 +118,9 @@ export function FamilySection({ config }: FamilySectionProps) {
               </h2>
             </Reveal>
 
-            {/* Two-Column Family Parents: Symmetric Horizontal Slide-In */}
+            {/* Two-Column Family Parents: Symmetric Horizontal Slide-In (Nhà Gái first to match Như Quỳnh & Quang Thịnh) */}
             <div className="mt-7 grid grid-cols-1 items-start gap-6 sm:grid-cols-2 sm:gap-0">
-              {/* Nhà Trai (slides smoothly from left toward center) */}
+              {/* Nhà Gái (slides smoothly from left toward center) */}
               <motion.div
                 initial={prefersReduced ? false : { opacity: 0, x: -34 }}
                 whileInView={{ opacity: 1, x: 0 }}
@@ -128,32 +128,10 @@ export function FamilySection({ config }: FamilySectionProps) {
                 transition={{ duration: 0.78, delay: 0.08, ease: LUXURY_EASE }}
                 className="sm:border-r sm:border-[#FAF6F0]/28 sm:pr-5"
               >
-                <p className="text-xs font-medium tracking-wide text-[#FAF6F0]/80">
-                  {groomSide.honorific}
+                <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-[#FAF6F0]/70">
+                  {brideSide.heading}
                 </p>
-                <div className="mt-1.5 space-y-0.5 font-serif text-base sm:text-[1.1rem] font-semibold text-[#FAF6F0]">
-                  <p>{groomSide.father}</p>
-                  <p>{groomSide.mother}</p>
-                </div>
-                <div className="mt-2 space-y-0.5 text-[11px] leading-relaxed text-[#FAF6F0]/82">
-                  {groomAddressLines.map((line, idx) => (
-                    <p key={idx}>{line}</p>
-                  ))}
-                </div>
-              </motion.div>
-
-              {/* Mobile horizontal divider */}
-              <div className="mx-auto h-px w-16 bg-[#FAF6F0]/25 sm:hidden" />
-
-              {/* Nhà Gái (slides smoothly from right toward center) */}
-              <motion.div
-                initial={prefersReduced ? false : { opacity: 0, x: 34 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: 0.78, delay: 0.14, ease: LUXURY_EASE }}
-                className="sm:pl-5"
-              >
-                <p className="text-xs font-medium tracking-wide text-[#FAF6F0]/80">
+                <p className="mt-1 text-xs font-medium tracking-wide text-[#FAF6F0]/80">
                   {brideSide.honorific}
                 </p>
                 <div className="mt-1.5 space-y-0.5 font-serif text-base sm:text-[1.1rem] font-semibold text-[#FAF6F0]">
@@ -166,9 +144,37 @@ export function FamilySection({ config }: FamilySectionProps) {
                   ))}
                 </div>
               </motion.div>
+
+              {/* Mobile horizontal divider */}
+              <div className="mx-auto h-px w-16 bg-[#FAF6F0]/25 sm:hidden" />
+
+              {/* Nhà Trai (slides smoothly from right toward center) */}
+              <motion.div
+                initial={prefersReduced ? false : { opacity: 0, x: 34 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.78, delay: 0.14, ease: LUXURY_EASE }}
+                className="sm:pl-5"
+              >
+                <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-[#FAF6F0]/70">
+                  {groomSide.heading}
+                </p>
+                <p className="mt-1 text-xs font-medium tracking-wide text-[#FAF6F0]/80">
+                  {groomSide.honorific}
+                </p>
+                <div className="mt-1.5 space-y-0.5 font-serif text-base sm:text-[1.1rem] font-semibold text-[#FAF6F0]">
+                  <p>{groomSide.father}</p>
+                  <p>{groomSide.mother}</p>
+                </div>
+                <div className="mt-2 space-y-0.5 text-[11px] leading-relaxed text-[#FAF6F0]/82">
+                  {groomAddressLines.map((line, idx) => (
+                    <p key={idx}>{line}</p>
+                  ))}
+                </div>
+              </motion.div>
             </div>
 
-            {/* Announcement Heading & Full Couple Names */}
+            {/* Announcement Heading & Full Couple Names (Như Quỳnh & Quang Thịnh) */}
             <Reveal delay={0.16} yOffset={18}>
               <div className="mt-9 space-y-1">
                 <p className="font-serif text-sm sm:text-base uppercase tracking-[0.16em] text-[#FAF6F0]/90">
@@ -182,10 +188,10 @@ export function FamilySection({ config }: FamilySectionProps) {
               <div className="mt-8 space-y-2.5">
                 <div>
                   <h3 className="font-serif text-3xl sm:text-[2.4rem] font-normal leading-tight text-[#FAF6F0]">
-                    {config.couple.groom.fullName}
+                    {config.couple.bride.fullName}
                   </h3>
                   <p className="mt-1.5 text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.26em] text-[#FAF6F0]/85">
-                    {config.couple.groom.title}
+                    {config.couple.bride.title}
                   </p>
                 </div>
 
@@ -195,10 +201,10 @@ export function FamilySection({ config }: FamilySectionProps) {
 
                 <div>
                   <h3 className="font-serif text-3xl sm:text-[2.4rem] font-normal leading-tight text-[#FAF6F0]">
-                    {config.couple.bride.fullName}
+                    {config.couple.groom.fullName}
                   </h3>
                   <p className="mt-1.5 text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.26em] text-[#FAF6F0]/85">
-                    {config.couple.bride.title}
+                    {config.couple.groom.title}
                   </p>
                 </div>
               </div>

@@ -1,5 +1,4 @@
 import { ChangeEvent, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowLeft,
   ArrowUp,
@@ -10,7 +9,6 @@ import {
   FileText,
   Image as ImageIcon,
   Plus,
-  QrCode,
   RotateCcw,
   Save,
   Trash2,
@@ -19,14 +17,13 @@ import {
 } from 'lucide-react';
 import {
   GalleryPhoto,
-  GiftAccount,
   GuestInviteEntry,
   WeddingConfigData,
 } from '../config/weddingConfig';
 import { weddingStorage } from '../services/weddingStorage';
 import { formatVietnameseLunarLine, parseDdMmYyyy } from '../utils/lunarCalendar';
 
-type ManagerTab = 'info' | 'media' | 'gifts' | 'guests';
+type ManagerTab = 'info' | 'media' | 'guests';
 
 interface EditManagerWorkspaceProps {
   publishedConfig: WeddingConfigData;
@@ -122,7 +119,7 @@ export function EditManagerWorkspace({
     const item: GalleryPhoto = {
       id: `photo-${Date.now()}`,
       url: trimmed,
-      caption: newPhotoCaption.trim() || 'Khoảnh khắc Quang Thịnh & Như Quỳnh',
+      caption: newPhotoCaption.trim() || 'Khoảnh khắc Như Quỳnh & Quang Thịnh',
       subtitle: newPhotoSubtitle.trim() || 'Album Cưới · 01.01.2027',
       aspect: 'portrait',
     };
@@ -168,50 +165,6 @@ export function EditManagerWorkspace({
     setDraft((prev) => ({
       ...prev,
       gallery: prev.gallery.filter((item) => item.id !== id),
-    }));
-  };
-
-  // QR Gift Account Actions
-  const handleUpdateGiftAccount = (
-    id: string,
-    patch: Partial<GiftAccount>
-  ) => {
-    setDraft((prev) => ({
-      ...prev,
-      giftAccounts: prev.giftAccounts.map((acc) =>
-        acc.id === id ? { ...acc, ...patch } : acc
-      ),
-    }));
-  };
-
-  const handleQrImageUpload = (
-    accountId: string,
-    e: ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    readFileAsDataUrl(file, (dataUrl) => {
-      handleUpdateGiftAccount(accountId, { customQrImageUrl: dataUrl });
-    });
-    e.target.value = '';
-  };
-
-  const handleAddGiftAccount = () => {
-    const newAcc: GiftAccount = {
-      id: `gift-${Date.now()}`,
-      side: 'other',
-      sideLabel: 'Tài Khoản Mừng Cưới Mới',
-      ownerName: 'NGUYEN HOANG QUANG THINH',
-      bankName: 'Tên Ngân Hàng',
-      accountNumber: '0000 0000 0000',
-      branch: 'Chi nhánh',
-      note: 'Quang Thinh & Nhu Quynh 01.01.2027',
-      qrPayload: 'MUNG CUOI QUANG THINH NHU QUYNH',
-      customQrImageUrl: '',
-    };
-    setDraft((prev) => ({
-      ...prev,
-      giftAccounts: [...prev.giftAccounts, newAcc],
     }));
   };
 
@@ -334,7 +287,6 @@ export function EditManagerWorkspace({
             {[
               { id: 'info', label: 'Thông Tin Thiệp', icon: FileText },
               { id: 'media', label: 'Hình Ảnh & Thư Viện', icon: ImageIcon },
-              { id: 'gifts', label: 'Mã QR & Hộp Quà', icon: QrCode },
               { id: 'guests', label: 'Khách Mời & Link Mời', icon: Users },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -1435,199 +1387,7 @@ export function EditManagerWorkspace({
           </div>
         )}
 
-        {/* TAB 3: MÃ QR & HỘP QUÀ MỪNG */}
-        {activeTab === 'gifts' && (
-          <div className="space-y-6">
-            <section className={cardClass}>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
-                    Tài Khoản Ngân Hàng &amp; Mã QR Mừng Cưới
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[#7C3A42]">
-                    Tải lên ảnh mã QR ngân hàng thật (VietQR) hoặc dùng mã QR tự động từ thông tin tài khoản.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleAddGiftAccount}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-4 py-2 text-xs font-semibold text-[#5C0A14] hover:border-[#5C0A14]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Thêm tài khoản / QR</span>
-                </button>
-              </div>
-
-              <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-                {draft.giftAccounts.map((acc) => (
-                  <div
-                    key={acc.id}
-                    className="rounded-xl border border-[#5C0A14]/18 bg-[#FFFDF9] p-5 space-y-4"
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-[#5C0A14]/12 pb-3">
-                      <span className="font-serif text-xl font-semibold text-[#5C0A14]">
-                        {acc.sideLabel}
-                      </span>
-                      {draft.giftAccounts.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              giftAccounts: draft.giftAccounts.filter(
-                                (item) => item.id !== acc.id
-                              ),
-                            })
-                          }
-                          className="cursor-pointer text-xs text-[#7C3A42] hover:text-[#5C0A14]"
-                        >
-                          Xóa
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex flex-col items-center gap-3 rounded-lg border border-[#5C0A14]/12 bg-[#FAF6F0] p-4">
-                      <div className="rounded-lg bg-[#FFFDF9] p-2.5 border border-[#5C0A14]/15">
-                        {acc.customQrImageUrl ? (
-                          <img
-                            src={acc.customQrImageUrl}
-                            alt={`QR ${acc.sideLabel}`}
-                            className="h-32 w-32 object-contain"
-                          />
-                        ) : (
-                          <QRCodeSVG
-                            value={
-                              acc.qrPayload ||
-                              `BANK:${acc.bankName}|ACC:${acc.accountNumber}|NAME:${acc.ownerName}`
-                            }
-                            size={128}
-                            bgColor="#FFFDF9"
-                            fgColor="#5C0A14"
-                          />
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#5C0A14]/30 bg-[#FFFDF9] px-3 py-1.5 text-xs font-medium text-[#5C0A14] hover:border-[#5C0A14]">
-                          <Upload className="h-3.5 w-3.5" />
-                          <span>Tải ảnh QR</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => handleQrImageUpload(acc.id, e)}
-                            className="sr-only"
-                          />
-                        </label>
-                        {acc.customQrImageUrl && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateGiftAccount(acc.id, {
-                                customQrImageUrl: '',
-                              })
-                            }
-                            className="cursor-pointer rounded border border-[#5C0A14]/20 px-3 py-1.5 text-xs text-[#7C3A42] hover:text-[#5C0A14]"
-                          >
-                            Dùng QR tự động
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      <div>
-                        <label className={labelClass}>Nhãn hiển thị</label>
-                        <input
-                          type="text"
-                          value={acc.sideLabel}
-                          onChange={(e) =>
-                            handleUpdateGiftAccount(acc.id, {
-                              sideLabel: e.target.value,
-                            })
-                          }
-                          className={inputClass}
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Tên chủ tài khoản</label>
-                        <input
-                          type="text"
-                          value={acc.ownerName}
-                          onChange={(e) =>
-                            handleUpdateGiftAccount(acc.id, {
-                              ownerName: e.target.value,
-                            })
-                          }
-                          className={inputClass}
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className={labelClass}>Ngân hàng</label>
-                          <input
-                            type="text"
-                            value={acc.bankName}
-                            onChange={(e) =>
-                              handleUpdateGiftAccount(acc.id, {
-                                bankName: e.target.value,
-                              })
-                            }
-                            className={inputClass}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClass}>Số tài khoản</label>
-                          <input
-                            type="text"
-                            value={acc.accountNumber}
-                            onChange={(e) =>
-                              handleUpdateGiftAccount(acc.id, {
-                                accountNumber: e.target.value,
-                              })
-                            }
-                            className={inputClass}
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className={labelClass}>Chi nhánh</label>
-                        <input
-                          type="text"
-                          value={acc.branch}
-                          onChange={(e) =>
-                            handleUpdateGiftAccount(acc.id, {
-                              branch: e.target.value,
-                            })
-                          }
-                          className={inputClass}
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>
-                          Hoặc dán URL ảnh QR ngân hàng
-                        </label>
-                        <input
-                          type="url"
-                          value={acc.customQrImageUrl || ''}
-                          onChange={(e) =>
-                            handleUpdateGiftAccount(acc.id, {
-                              customQrImageUrl: e.target.value,
-                            })
-                          }
-                          placeholder="https://img.vietqr.io/..."
-                          className={inputClass}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 4: KHÁCH MỜI & LINK CÁ NHÂN HÓA */}
+        {/* TAB 3: KHÁCH MỜI & LINK CÁ NHÂN HÓA */}
         {activeTab === 'guests' && (
           <div className="space-y-6">
             <section className={cardClass}>

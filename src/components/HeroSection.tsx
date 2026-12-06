@@ -412,8 +412,8 @@ export function HeroSection({
             &amp;
           </span>
           <h1 className="relative z-10 font-serif text-[2.45rem] sm:text-[3.35rem] font-normal italic leading-[1.32] text-[#5C0A14]">
-            <span className="block">{config.couple.groom.shortName}</span>
-            <span className="block mt-1">{config.couple.bride.shortName}</span>
+            <span className="block">{config.couple.bride.shortName}</span>
+            <span className="block mt-1">{config.couple.groom.shortName}</span>
           </h1>
         </motion.div>
 

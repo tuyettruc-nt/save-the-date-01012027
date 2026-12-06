@@ -50,10 +50,10 @@ function getTimeRemaining(targetIso: string): TimeRemaining {
 
 function buildGoogleCalendarUrl(config: WeddingConfigData): string {
   const title = encodeURIComponent(
-    `Lễ Thành Hôn ${config.couple.groom.shortName} & ${config.couple.bride.shortName}`
+    `Lễ Thành Hôn ${config.couple.bride.shortName} & ${config.couple.groom.shortName}`
   );
   const details = encodeURIComponent(
-    `Trân trọng kính mời đến dự tiệc cưới của ${config.couple.groom.fullName} & ${config.couple.bride.fullName}.\n${config.schedule.reception.detailsLine}\nGoogle Maps: ${config.venue.googleMapsUrl}`
+    `Trân trọng kính mời đến dự tiệc cưới của ${config.couple.bride.fullName} & ${config.couple.groom.fullName}.\n${config.schedule.reception.detailsLine}\nGoogle Maps: ${config.venue.googleMapsUrl}`
   );
   const location = encodeURIComponent(
     `${config.venue.name}, ${config.venue.address}`
@@ -66,14 +66,14 @@ function downloadIcsFile(config: WeddingConfigData) {
   const icsContent = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//QuangThinhNhuQuynh//WeddingInvitation//VI',
+    'PRODID:-//NhuQuynhQuangThinh//WeddingInvitation//VI',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
-    'UID:quangthinh-nhuquynh-20270101@wedding',
+    'UID:nhuquynh-quangthinh-20270101@wedding',
     'DTSTAMP:20261127T000000Z',
     'DTSTART:20270101T100000Z',
     'DTEND:20270101T143000Z',
-    `SUMMARY:Lễ Thành Hôn ${config.couple.groom.shortName} & ${config.couple.bride.shortName}`,
+    `SUMMARY:Lễ Thành Hôn ${config.couple.bride.shortName} & ${config.couple.groom.shortName}`,
     `LOCATION:${config.venue.name}\\, ${config.venue.address}`,
     `DESCRIPTION:${config.schedule.reception.detailsLine} - ${config.venue.googleMapsUrl}`,
     'END:VEVENT',
@@ -302,7 +302,7 @@ export function ScheduleCountdown({ config }: ScheduleCountdownProps) {
                         >
                           {isWeddingDay ? (
                             <span
-                              title="Ngày Cưới Quang Thịnh & Như Quỳnh"
+                              title="Ngày Cưới Như Quỳnh & Quang Thịnh"
                               className="relative flex h-8 w-8 items-center justify-center"
                             >
                               {/* Subtle Soft Expanding Halo Ring */}

@@ -161,7 +161,7 @@ export function EnvelopeIntro({
                   handleTriggerOpen();
                 }
               }}
-              aria-label={`Mở thiệp cưới ${config.couple.groom.shortName} và ${config.couple.bride.shortName}`}
+              aria-label={`Mở thiệp cưới ${config.couple.bride.shortName} và ${config.couple.groom.shortName}`}
               className="group relative flex w-full cursor-pointer select-none flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#FAF5ED] px-6 py-8 sm:px-10 sm:py-10 text-center shadow-[0_30px_70px_rgba(24,3,6,0.48)] transition-shadow duration-300 hover:shadow-[0_34px_80px_rgba(24,3,6,0.58)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FAF5ED]"
             >
               {/* Top Section: "TRÂN TRỌNG KÍNH MỜI:" + Italic Underlined Guest Name */}
@@ -199,7 +199,7 @@ export function EnvelopeIntro({
               {/* Bottom Section: Couple Names, Tracked Date (01.01.2027) & Open CTA */}
               <div className="flex flex-col items-center">
                 <h1 className="font-serif text-xl sm:text-2xl font-medium tracking-wide text-[#5C0A14]">
-                  {config.couple.groom.shortName} &amp; {config.couple.bride.shortName}
+                  {config.couple.bride.shortName} &amp; {config.couple.groom.shortName}
                 </h1>
 
                 <p className="mt-1.5 font-serif text-lg sm:text-2xl font-normal tracking-[0.22em] text-[#5C0A14]/80 tabular-nums">

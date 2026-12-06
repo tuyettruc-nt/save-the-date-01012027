@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
-import { Gift, ChevronDown, ChevronUp, Copy, Check, Mail } from 'lucide-react';
+import { Heart, Mail } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { WeddingConfigData } from '../config/weddingConfig';
 import {
@@ -17,233 +16,227 @@ interface GiftBoxAndFooterProps {
   onReopenEnvelope: () => void;
 }
 
+interface FloatingHeartBurst {
+  id: number;
+  xOffset: number;
+  rotate: number;
+  scale: number;
+}
+
+const LEGACY_THANK_YOU_DEFAULT =
+  'Sự hiện diện của quý khách là niềm vinh hạnh của gia đình chúng tôi!';
+
 export function GiftBoxAndFooter({
   config,
   onReopenEnvelope,
 }: GiftBoxAndFooterProps) {
-  const [giftExpanded, setGiftExpanded] = useState(true);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const prefersReduced = useReducedMotion();
+  const [heartCount, setHeartCount] = useState(0);
+  const [hasSentHeart, setHasSentHeart] = useState(false);
+  const [burstHearts, setBurstHearts] = useState<FloatingHeartBurst[]>([]);
 
-  const handleCopyAccount = async (id: string, value: string) => {
-    const cleanNumber = value.replace(/\s+/g, '');
-    try {
-      await navigator.clipboard.writeText(cleanNumber);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = cleanNumber;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId(null), 2000);
+  const brideName = config.couple.bride.shortName;
+  const groomName = config.couple.groom.shortName;
+
+  const customThankYou = config.thankYouMessage?.trim();
+  const closingMessage =
+    customThankYou && customThankYou !== LEGACY_THANK_YOU_DEFAULT
+      ? customThankYou
+      : `Trân trọng cảm ơn quý khách đã dành thời gian quý báu đến chung vui và gửi những lời chúc phúc chân thành đến ${brideName} & ${groomName}. Sự hiện diện của quý khách chính là món quà vô giá trong ngày hạnh phúc của hai gia đình.`;
+
+  const handleSendHeartBlessing = () => {
+    setHeartCount((prev) => prev + 1);
+    setHasSentHeart(true);
+
+    if (prefersReduced) return;
+
+    const batchBase = Date.now() + Math.random();
+    const newHearts: FloatingHeartBurst[] = [-22, -7, 8, 22].map((xOffset, idx) => ({
+      id: batchBase + idx,
+      xOffset,
+      rotate: (idx % 2 === 0 ? -1 : 1) * (8 + idx * 4),
+      scale: 0.85 + (idx % 3) * 0.14,
+    }));
+
+    setBurstHearts((prev) => [...prev.slice(-12), ...newHearts]);
+    window.setTimeout(() => {
+      const ids = new Set(newHearts.map((item) => item.id));
+      setBurstHearts((prev) => prev.filter((item) => !ids.has(item.id)));
+    }, 1150);
   };
 
   return (
     <>
-      {/* HỘP QUÀ MỪNG CƯỚI (Giữ nguyên toàn bộ thông tin như hiện tại, đồng bộ tông Be chủ đạo & Đỏ Đậm phụ) */}
+      {/* GỬI TRAO THÀNH Ý: Khung lời cảm ơn & kết thiệp trang nhã sau Sổ Lưu Bút */}
       <section
-        id="qua-mung"
-        className="relative overflow-x-clip px-4 py-10 sm:px-8 sm:py-14"
+        id="gui-trao-thanh-y"
+        className="relative overflow-x-clip px-4 pt-6 pb-6 sm:px-8 sm:pt-10 sm:pb-8"
       >
-        {/* Staggered Right-Margin Flowing Love-Thread beside Gift Cards */}
+        {/* Right-Margin Flowing Love-Thread spaced well clear of the card edge */}
         <FloatingLoveMotif
           swayAngle={2}
           floatY={8}
           duration={9.2}
           delay={0.5}
           parallaxDistance={20}
-          className="absolute top-12 -right-4 z-0 h-[240px] w-[125px] -scale-x-100 opacity-[0.17] sm:right-0 sm:h-[275px] sm:w-[140px]"
+          className="absolute top-12 -right-10 z-0 hidden h-[200px] w-[96px] -scale-x-100 opacity-[0.13] sm:block sm:-right-7 sm:h-[225px] sm:w-[104px] md:-right-3"
         >
           <LoveThreadRibbon tone="gold" className="h-full w-full" />
         </FloatingLoveMotif>
 
         <div className="relative z-10 mx-auto max-w-[540px]">
           <Reveal yOffset={18}>
-            <EditorialDividerOrnament className="mb-10" />
+            <EditorialDividerOrnament className="mb-8" />
 
-            <div className="text-center">
-              <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-[#7C3A42]">
-                Gửi Trao Thành Ý
-              </p>
-              <h2 className="mt-2 font-serif text-xl sm:text-2xl font-semibold uppercase tracking-[0.12em] text-[#5C0A14]">
-                Hộp Quà Mừng Cưới
-              </h2>
-              <p className="mx-auto mt-3 max-w-md text-xs sm:text-sm leading-relaxed text-[#5C0A14]/80">
-                Nếu quý khách ở xa không thể trực tiếp chung vui, sự quan tâm và lời chúc phúc của quý khách vẫn luôn là món quà trân quý nhất đối với hai gia đình.
-              </p>
+            <article className="relative rounded-2xl border border-[#5C0A14]/24 bg-[#FFFDF9]/95 p-2 shadow-[0_14px_38px_rgba(92,10,20,0.06)]">
+              <div className="relative rounded-xl border border-[#5C0A14]/14 px-5 py-8 text-center sm:px-9 sm:py-10">
+                {/* Delicate Corner Flourishes inside Closing Frame */}
+                <LoveCornerFlourish
+                  tone="gold"
+                  className="pointer-events-none absolute top-2 left-2 h-10 w-10 opacity-[0.2]"
+                />
+                <LoveCornerFlourish
+                  tone="gold"
+                  className="pointer-events-none absolute top-2 right-2 h-10 w-10 -scale-x-100 opacity-[0.2]"
+                />
 
-              <button
-                type="button"
-                onClick={() => setGiftExpanded((prev) => !prev)}
-                aria-expanded={giftExpanded}
-                className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#5C0A14]/35 bg-[#FAF6F0] px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#5C0A14] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5C0A14] hover:bg-[#FFFDF9] active:scale-[0.98]"
-              >
-                <Gift className="h-3.5 w-3.5 text-[#6B0F1A]" />
-                <span>{giftExpanded ? 'Thu Gọn Hộp Quà Mừng' : 'Mở Hộp Quà Mừng'}</span>
-                {giftExpanded ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </div>
-          </Reveal>
-
-          <AnimatePresence initial={false}>
-            {giftExpanded && (
-              <motion.div
-                key="gift-content"
-                initial={prefersReduced ? false : { opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? undefined : { opacity: 0, y: -10 }}
-                transition={{ duration: prefersReduced ? 0.01 : 0.42, ease: LUXURY_EASE }}
-                className="mt-8 space-y-5"
-              >
-                <div className="grid grid-cols-1 items-stretch gap-5 sm:grid-cols-2">
-                  {config.giftAccounts.map((acc, idx) => (
-                    <Reveal key={acc.id} delay={idx * 0.08} yOffset={18}>
-                      <article className="flex h-full flex-col items-center justify-between rounded-xl border border-[#5C0A14]/22 bg-[#FAF6F0] p-5 text-center shadow-[0_10px_28px_rgba(92,10,20,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5C0A14]/40">
-                        <div>
-                          <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#7C3A42]">
-                            {acc.sideLabel}
-                          </p>
-                          <h3 className="mt-1 font-serif text-lg font-semibold text-[#5C0A14]">
-                            {acc.ownerName}
-                          </h3>
-                        </div>
-
-                        {/* Clean Ivory QR Container */}
-                        <div className="mt-4 rounded-xl border border-[#5C0A14]/15 bg-[#FFFDF9] p-3 shadow-sm transition-transform duration-200 hover:scale-[1.02]">
-                          {acc.customQrImageUrl ? (
-                            <img
-                              src={acc.customQrImageUrl}
-                              alt={`Mã QR ${acc.sideLabel}`}
-                              referrerPolicy="no-referrer"
-                              className="h-[136px] w-[136px] object-contain"
-                            />
-                          ) : (
-                            <QRCodeSVG
-                              value={
-                                acc.qrPayload ||
-                                `BANK:${acc.bankName}|ACC:${acc.accountNumber}|NAME:${acc.ownerName}`
-                              }
-                              size={136}
-                              bgColor="#FFFDF9"
-                              fgColor="#5C0A14"
-                              level="M"
-                            />
-                          )}
-                        </div>
-
-                        <div className="mt-4 w-full space-y-1 text-xs sm:text-sm">
-                          <p className="font-semibold text-[#6B0F1A]">{acc.bankName}</p>
-                          <p className="font-sans text-base font-semibold tracking-wider text-[#5C0A14] tabular-nums">
-                            {acc.accountNumber}
-                          </p>
-                          <p className="text-[11px] text-[#7C3A42]">{acc.branch}</p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
-                          className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#5C0A14] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A] active:scale-[0.98]"
-                        >
-                          {copiedId === acc.id ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              <span>Đã Sao Chép STK</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              <span>Sao Chép STK</span>
-                            </>
-                          )}
-                        </button>
-                      </article>
-                    </Reveal>
-                  ))}
+                {/* Title with refined hairline dividers */}
+                <div className="flex items-center justify-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="h-px w-8 sm:w-12 bg-gradient-to-r from-transparent to-[#5C0A14]/45"
+                  />
+                  <Heart className="h-3 w-3 fill-[#5C0A14]/20 text-[#5C0A14]/75 shrink-0" />
+                  <span
+                    aria-hidden="true"
+                    className="h-px w-8 sm:w-12 bg-gradient-to-l from-transparent to-[#5C0A14]/45"
+                  />
                 </div>
 
-                {/* Extra Configurable Gift Methods */}
-                {config.extraGiftMethods.length > 0 && (
-                  <Reveal delay={0.12} yOffset={16}>
-                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                      {config.extraGiftMethods.map((method) => (
-                        <div
-                          key={method.id}
-                          className="flex flex-col justify-between rounded-xl border border-[#5C0A14]/18 bg-[#FAF6F0] p-4"
+                <h2 className="mt-3 font-serif text-lg sm:text-xl font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
+                  Gửi Trao Thành Ý
+                </h2>
+
+                <div className="mx-auto mt-3 flex items-center justify-center gap-2">
+                  <span className="h-px w-14 bg-[#5C0A14]/24" />
+                  <span className="h-1 w-1 rounded-full bg-[#5C0A14]/50" />
+                  <span className="h-px w-14 bg-[#5C0A14]/24" />
+                </div>
+
+                {/* High-Contrast Warm Thank-You Message */}
+                <p className="mx-auto mt-5 max-w-[430px] font-serif text-[15.5px] sm:text-[17px] font-medium leading-[1.82] text-[#3F0A11]">
+                  {closingMessage}
+                </p>
+
+                {/* Single Light Interactive Action: Thả tim chúc phúc */}
+                <div className="mt-6 flex items-center justify-center">
+                  <div className="relative inline-flex">
+                    <button
+                      type="button"
+                      onClick={handleSendHeartBlessing}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#5C0A14]/35 bg-[#FAF6F0] px-5 py-2.5 text-xs font-semibold tracking-[0.04em] text-[#5C0A14] shadow-[0_4px_12px_rgba(92,10,20,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5C0A14]/65 hover:bg-[#F3ECE0] active:scale-[0.97]"
+                    >
+                      <Heart
+                        className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                          hasSentHeart
+                            ? 'scale-110 fill-[#6B0F1A] text-[#6B0F1A]'
+                            : 'text-[#6B0F1A]'
+                        }`}
+                      />
+                      <span>
+                        {hasSentHeart
+                          ? `Đã thả tim chúc phúc (${heartCount})`
+                          : 'Thả tim chúc phúc'}
+                      </span>
+                    </button>
+
+                    {/* Gentle Floating Hearts on Click */}
+                    <AnimatePresence>
+                      {burstHearts.map((heart) => (
+                        <motion.span
+                          key={heart.id}
+                          aria-hidden="true"
+                          initial={{
+                            opacity: 0.95,
+                            y: 0,
+                            x: heart.xOffset * 0.4,
+                            scale: 0.6,
+                            rotate: 0,
+                          }}
+                          animate={{
+                            opacity: 0,
+                            y: -58,
+                            x: heart.xOffset,
+                            scale: heart.scale,
+                            rotate: heart.rotate,
+                          }}
+                          exit={{ opacity: 0 }}
+                          transition={{
+                            duration: 1.05,
+                            ease: LUXURY_EASE,
+                          }}
+                          className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2"
                         >
-                          <div>
-                            <h4 className="font-serif text-base font-semibold text-[#5C0A14]">
-                              {method.title}
-                            </h4>
-                            <p className="mt-0.5 text-xs text-[#7C3A42]">{method.detail}</p>
-                          </div>
-                          <p className="mt-2 text-xs font-semibold tracking-wider text-[#5C0A14] tabular-nums">
-                            {method.value}
-                          </p>
-                        </div>
+                          <Heart className="h-3.5 w-3.5 fill-[#6B0F1A]/85 text-[#6B0F1A]" />
+                        </motion.span>
                       ))}
-                    </div>
-                  </Reveal>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                    </AnimatePresence>
+                  </div>
+                </div>
+
+                {/* Stylized Couple Signature & Wedding Date */}
+                <div className="mt-7 border-t border-[#5C0A14]/15 pt-5">
+                  <p className="font-serif text-[26px] sm:text-[30px] italic font-medium leading-tight tracking-[0.02em] text-[#5C0A14]">
+                    {brideName} &amp; {groomName}
+                  </p>
+                  <p className="mt-1.5 font-sans text-xs font-semibold uppercase tracking-[0.28em] text-[#5C0A14]/80 tabular-nums">
+                    {config.shortDate}
+                  </p>
+                </div>
+              </div>
+            </article>
+          </Reveal>
         </div>
       </section>
 
-      {/* LỜI CẢM ƠN & FOOTER */}
-      <footer className="relative overflow-x-clip px-4 pt-6 pb-16 sm:px-8 text-center">
+      {/* CHÂN TRANG TỐI GIẢN GỌN NHẸ */}
+      <footer className="relative overflow-x-clip px-4 pt-2 pb-10 sm:px-8 sm:pb-12 text-center">
         <FloatingLoveMotif
           swayAngle={2}
           floatY={8}
           duration={9.3}
           delay={0.4}
-          parallaxDistance={18}
-          className="absolute bottom-2 -left-3 z-0 h-[185px] w-[118px] opacity-[0.17] sm:left-0 sm:h-[210px] sm:w-[132px]"
+          parallaxDistance={16}
+          className="absolute bottom-2 -left-10 z-0 hidden h-[165px] w-[90px] opacity-[0.13] sm:block sm:-left-7 sm:h-[185px] sm:w-[98px] md:-left-3"
         >
           <LineArtHeartCluster tone="taupe" className="h-full w-full" />
         </FloatingLoveMotif>
 
         <LoveCornerFlourish
           tone="gold"
-          className="pointer-events-none absolute bottom-4 left-4 z-0 h-16 w-16 -scale-y-100 opacity-[0.2] sm:bottom-6 sm:left-6 sm:h-20 sm:w-20"
+          className="pointer-events-none absolute bottom-3 left-3 z-0 h-12 w-12 -scale-y-100 opacity-[0.16] sm:bottom-4 sm:left-4 sm:h-14 sm:w-14"
         />
         <LoveCornerFlourish
           tone="gold"
-          className="pointer-events-none absolute right-4 bottom-4 z-0 h-16 w-16 -scale-x-100 -scale-y-100 opacity-[0.2] sm:right-6 sm:bottom-6 sm:h-20 sm:w-20"
+          className="pointer-events-none absolute right-3 bottom-3 z-0 h-12 w-12 -scale-x-100 -scale-y-100 opacity-[0.16] sm:right-4 sm:bottom-4 sm:h-14 sm:w-14"
         />
 
         <Reveal>
-          <div className="relative z-10 mx-auto max-w-[540px] border-t border-[#5C0A14]/18 pt-10">
-            <div className="mx-auto mb-5 flex h-11 w-11 items-center justify-center rounded-full border border-[#5C0A14]/30 bg-[#FAF6F0] font-serif text-xs font-semibold tracking-[0.14em] text-[#5C0A14]">
-              T&amp;Q
-            </div>
+          <div className="relative z-10 mx-auto inline-flex max-w-[540px] flex-wrap items-center justify-center gap-3 rounded-full border border-[#5C0A14]/16 bg-[#FAF6F0]/85 px-4 py-1.5 shadow-[0_4px_14px_rgba(92,10,20,0.04)]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#5C0A14]/28 bg-[#FFFDF9] font-serif text-[10px] font-semibold tracking-[0.12em] text-[#5C0A14]">
+              Q&amp;T
+            </span>
 
-            <p className="font-serif text-xl sm:text-2xl italic leading-relaxed text-[#5C0A14]">
-              &ldquo;{config.thankYouMessage}&rdquo;
-            </p>
+            <span aria-hidden="true" className="h-3.5 w-px bg-[#5C0A14]/20" />
 
-            <p className="mt-4 text-xs uppercase tracking-[0.22em] text-[#7C3A42] tabular-nums">
-              {config.couple.groom.shortName} &amp; {config.couple.bride.shortName} ·{' '}
-              {config.shortDate}
-            </p>
-
-            <div className="mt-7 flex flex-wrap items-center justify-center">
-              <button
-                type="button"
-                onClick={onReopenEnvelope}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#5C0A14]/30 bg-[#FAF6F0] px-5 py-2 text-xs font-medium text-[#5C0A14] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5C0A14] hover:bg-[#FFFDF9]"
-              >
-                <Mail className="h-3.5 w-3.5 text-[#6B0F1A]" />
-                <span>Xem Lại Phong Bì Thiệp Mời</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onReopenEnvelope}
+              className="inline-flex cursor-pointer items-center gap-1.5 py-0.5 text-[11px] font-medium text-[#5C0A14]/85 transition-colors duration-200 hover:text-[#5C0A14]"
+            >
+              <Mail className="h-3 w-3 text-[#6B0F1A]" />
+              <span>Xem Lại Phong Bì Thiệp Mời</span>
+            </button>
           </div>
         </Reveal>
       </footer>

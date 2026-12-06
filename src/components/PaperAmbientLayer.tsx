@@ -112,20 +112,20 @@ const LOVE_AMBIENT_PARTICLES: FloatingParticle[] = [
   { id: 'h4', top: '28%', left: '89%', size: 20, driftY: -28, driftX: -8, duration: 10.8, delay: 2.3, kind: 'heart', tone: 'burgundy', opacity: 0.17, rotateBase: -10 },
   { id: 'h5', top: '38%', left: '7%', size: 16, driftY: -24, driftX: 7, duration: 11.8, delay: 1.1, kind: 'heart', tone: 'gold', opacity: 0.2, rotateBase: 11 },
   { id: 'h6', top: '47%', left: '88%', size: 13, driftY: -22, driftX: -6, duration: 12.6, delay: 2.9, kind: 'heart', tone: 'taupe', opacity: 0.17, rotateBase: -15 },
-  { id: 'h7', top: '57%', left: '8%', size: 19, driftY: -26, driftX: 8, duration: 11.2, delay: 0.5, kind: 'heart', tone: 'burgundy', opacity: 0.18, rotateBase: -8 },
-  { id: 'h8', top: '66%', left: '86%', size: 15, driftY: -24, driftX: -7, duration: 12.4, delay: 1.9, kind: 'heart', tone: 'gold', opacity: 0.2, rotateBase: 12 },
-  { id: 'h9', top: '76%', left: '6%', size: 14, driftY: -22, driftX: 6, duration: 10.6, delay: 3.2, kind: 'heart', tone: 'gold', opacity: 0.19, rotateBase: 10 },
-  { id: 'h10', top: '85%', left: '88%', size: 18, driftY: -26, driftX: -7, duration: 11.9, delay: 0.9, kind: 'heart', tone: 'burgundy', opacity: 0.17, rotateBase: -13 },
-  { id: 'h11', top: '94%', left: '10%', size: 13, driftY: -20, driftX: 5, duration: 11.1, delay: 2.1, kind: 'heart', tone: 'taupe', opacity: 0.18, rotateBase: 8 },
+  { id: 'h7', top: '57%', left: '4%', size: 17, driftY: -26, driftX: 6, duration: 11.2, delay: 0.5, kind: 'heart', tone: 'burgundy', opacity: 0.16, rotateBase: -8 },
+  { id: 'h8', top: '66%', left: '92%', size: 15, driftY: -24, driftX: -5, duration: 12.4, delay: 1.9, kind: 'heart', tone: 'gold', opacity: 0.18, rotateBase: 12 },
+  { id: 'h9', top: '76%', left: '3%', size: 14, driftY: -22, driftX: 5, duration: 10.6, delay: 3.2, kind: 'heart', tone: 'gold', opacity: 0.17, rotateBase: 10 },
+  { id: 'h10', top: '85%', left: '93%', size: 16, driftY: -26, driftX: -5, duration: 11.9, delay: 0.9, kind: 'heart', tone: 'burgundy', opacity: 0.15, rotateBase: -13 },
+  { id: 'h11', top: '94%', left: '4.5%', size: 13, driftY: -20, driftX: 4, duration: 11.1, delay: 2.1, kind: 'heart', tone: 'taupe', opacity: 0.16, rotateBase: 8 },
 
   // Tiny soft sparkling light dots & four-point stars
   { id: 's1', top: '8%', left: '15%', size: 8, driftY: -12, driftX: 3, duration: 7.8, delay: 0.4, kind: 'sparkle', tone: 'gold', opacity: 0.22 },
   { id: 's2', top: '16%', left: '82%', size: 3.5, driftY: -16, driftX: -4, duration: 9.2, delay: 1.7, kind: 'dot', tone: 'gold', opacity: 0.28 },
   { id: 's3', top: '34%', left: '13%', size: 3, driftY: -14, driftX: 4, duration: 8.6, delay: 2.6, kind: 'dot', tone: 'burgundy', opacity: 0.2 },
   { id: 's4', top: '44%', left: '84%', size: 8, driftY: -12, driftX: -3, duration: 8.2, delay: 0.9, kind: 'sparkle', tone: 'gold', opacity: 0.21 },
-  { id: 's5', top: '62%', left: '14%', size: 3.5, driftY: -15, driftX: 5, duration: 9.5, delay: 1.4, kind: 'dot', tone: 'gold', opacity: 0.26 },
-  { id: 's6', top: '72%', left: '82%', size: 8, driftY: -12, driftX: -4, duration: 8.4, delay: 2.8, kind: 'sparkle', tone: 'burgundy', opacity: 0.18 },
-  { id: 's7', top: '89%', left: '83%', size: 3.5, driftY: -14, driftX: -4, duration: 9.1, delay: 0.6, kind: 'dot', tone: 'gold', opacity: 0.26 },
+  { id: 's5', top: '62%', left: '5%', size: 3.5, driftY: -15, driftX: 4, duration: 9.5, delay: 1.4, kind: 'dot', tone: 'gold', opacity: 0.22 },
+  { id: 's6', top: '72%', left: '91%', size: 8, driftY: -12, driftX: -3, duration: 8.4, delay: 2.8, kind: 'sparkle', tone: 'burgundy', opacity: 0.16 },
+  { id: 's7', top: '89%', left: '90%', size: 3.5, driftY: -14, driftX: -3, duration: 9.1, delay: 0.6, kind: 'dot', tone: 'gold', opacity: 0.22 },
 ];
 
 /**
