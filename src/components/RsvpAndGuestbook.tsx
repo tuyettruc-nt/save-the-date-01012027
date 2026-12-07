@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Wand2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Wand2 } from 'lucide-react';
 import {
   motion,
   AnimatePresence,
@@ -59,7 +59,11 @@ export function RsvpAndGuestbook({
   const [wishAuthor, setWishAuthor] = useState(initialGuestName);
   const [wishText, setWishText] = useState('');
   const [templateIndex, setTemplateIndex] = useState(0);
-  const [wishSentNotice, setWishSentNotice] = useState(false);
+  const [isSubmittingWish, setIsSubmittingWish] = useState(false);
+  const [wishSentNotice, setWishSentNotice] = useState<{
+    tone: 'success' | 'warning' | 'local';
+    text: string;
+  } | null>(null);
   const [wishError, setWishError] = useState('');
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -87,28 +91,59 @@ export function RsvpAndGuestbook({
     setWishError('');
   };
 
-  const handleWishSubmit = (e: FormEvent) => {
+  const handleWishSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmittingWish) return;
     if (!wishAuthor.trim() || !wishText.trim()) {
       setWishError('Vui lòng điền tên và lời chúc gửi đến cặp đôi.');
       return;
     }
     setWishError('');
+    setWishSentNotice(null);
+    setIsSubmittingWish(true);
+
     const updated = weddingStorage.addWish(wishAuthor, wishText);
     setWishes(updated);
-    if (updated[0]) {
-      setNewlyAddedWishId(updated[0].id);
-      if (webhookUrl?.trim()) {
-        void weddingStorage.sendWishToWebhook(webhookUrl, {
-          authorName: updated[0].authorName,
-          message: updated[0].message,
-          createdAt: updated[0].createdAt,
+    const savedWish = updated[0];
+    if (savedWish) {
+      setNewlyAddedWishId(savedWish.id);
+    }
+
+    const activeWebhookUrl = (webhookUrl || '').trim();
+    if (savedWish && activeWebhookUrl) {
+      const result = await weddingStorage.sendWishToWebhook(activeWebhookUrl, {
+        authorName: savedWish.authorName,
+        message: savedWish.message,
+        createdAt: savedWish.createdAt,
+        guestInviteName: initialGuestName.trim(),
+        sourceUrl: typeof window !== 'undefined' ? window.location.href : '',
+      });
+
+      setIsSubmittingWish(false);
+      if (result.ok) {
+        setWishText('');
+        setWishSentNotice({
+          tone: 'success',
+          text: 'Đã gửi lời chúc và đồng bộ lên Google Sheets thành công.',
+        });
+      } else {
+        setWishSentNotice({
+          tone: 'warning',
+          text: `Lời chúc đã hiển thị trên trang nhưng chưa gửi được lên Google Sheets: ${
+            result.errorMessage || 'Lỗi kết nối.'
+          }`,
         });
       }
+    } else {
+      setIsSubmittingWish(false);
+      setWishText('');
+      setWishSentNotice({
+        tone: 'local',
+        text: 'Đã lưu lời chúc trên thiết bị này (chưa cấu hình Webhook Google Sheets).',
+      });
     }
-    setWishText('');
-    setWishSentNotice(true);
-    window.setTimeout(() => setWishSentNotice(false), 3000);
+
+    window.setTimeout(() => setWishSentNotice(null), 6500);
   };
 
   return (
@@ -216,20 +251,35 @@ export function RsvpAndGuestbook({
 
                   <button
                     type="submit"
-                    className="cursor-pointer rounded-full bg-[#5C0A14] px-6 py-2.5 font-serif text-xs font-semibold uppercase tracking-[0.14em] text-[#FAF6F0] shadow-[0_6px_16px_rgba(64,6,13,0.2)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#6B0F1A] active:scale-[0.98] whitespace-nowrap"
+                    disabled={isSubmittingWish}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#5C0A14] px-6 py-2.5 font-serif text-xs font-semibold uppercase tracking-[0.14em] text-[#FAF6F0] shadow-[0_6px_16px_rgba(64,6,13,0.2)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#6B0F1A] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-65 whitespace-nowrap"
                   >
-                    GỬI LỜI CHÚC
+                    {isSubmittingWish && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    <span>
+                      {isSubmittingWish ? 'ĐANG GỬI...' : 'GỬI LỜI CHÚC'}
+                    </span>
                   </button>
                 </div>
 
                 {wishSentNotice && (
                   <motion.p
+                    role="status"
                     initial={prefersReduced ? false : { opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex items-center justify-end gap-1.5 text-xs text-[#6B0F1A]"
+                    className={`flex items-start gap-1.5 rounded-md border px-3 py-2 text-xs leading-relaxed ${
+                      wishSentNotice.tone === 'warning'
+                        ? 'border-[#8B1A2B]/35 bg-[#FFF4F4] text-[#6B0F1A]'
+                        : 'border-[#5C0A14]/20 bg-[#FFFDF9] text-[#5C0A14]'
+                    }`}
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Đã gửi lời chúc của bạn</span>
+                    {wishSentNotice.tone === 'warning' ? (
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>{wishSentNotice.text}</span>
                   </motion.p>
                 )}
               </form>

@@ -22,6 +22,22 @@ export interface GuestbookWish {
   createdAt: string;
 }
 
+export interface WebhookPayload {
+  authorName: string;
+  message: string;
+  createdAt: string;
+  guestInviteName?: string;
+  sourceUrl?: string;
+}
+
+export interface WebhookSendResult {
+  ok: boolean;
+  statusCode?: number;
+  responseText?: string;
+  errorMessage?: string;
+  testedAt: string;
+}
+
 const STORAGE_KEYS = {
   PUBLISHED_CONFIG: 'qt_nq_wedding_published_config_v2',
   GUEST_LIST: 'qt_nq_wedding_guest_list_v2',
@@ -103,6 +119,8 @@ export const weddingStorage = {
         couple: {
           ...base.couple,
           ...(parsed.couple || {}),
+          heroPhotoUrl: base.couple.heroPhotoUrl,
+          heroPhotoAlt: base.couple.heroPhotoAlt,
           groom: { ...base.couple.groom, ...(parsed.couple?.groom || {}) },
           bride: { ...base.couple.bride, ...(parsed.couple?.bride || {}) },
         },
@@ -138,21 +156,27 @@ export const weddingStorage = {
             ...(parsed.venue?.coordinates || {}),
           },
         },
+        gallery: base.gallery,
         rsvpSettings: {
           ...base.rsvpSettings,
           ...(parsed.rsvpSettings || {}),
         },
-        music: {
-          ...base.music,
-          ...(parsed.music || {}),
-          title:
-            parsed.music?.audioUrl?.trim()
-              ? parsed.music.title || base.music.title
-              : base.music.title,
-          audioUrl: parsed.music?.audioUrl?.trim() || base.music.audioUrl,
-        },
+        music: (() => {
+          const savedUrl = parsed.music?.audioUrl?.trim() || '';
+          const legacyDefaultUrl = '/assets/aistudio/Chi__Ca__n_Co__Nhau_e2d08747.mp3';
+          if (!savedUrl || savedUrl === legacyDefaultUrl) {
+            return { ...base.music };
+          }
+          return {
+            ...base.music,
+            ...(parsed.music || {}),
+            title: parsed.music?.title || base.music.title,
+            audioUrl: savedUrl,
+          };
+        })(),
         guestbookWebhookUrl:
-          typeof parsed.guestbookWebhookUrl === 'string'
+          typeof parsed.guestbookWebhookUrl === 'string' &&
+          parsed.guestbookWebhookUrl.trim()
             ? parsed.guestbookWebhookUrl.trim()
             : base.guestbookWebhookUrl,
       };
@@ -308,19 +332,58 @@ export const weddingStorage = {
 
   async sendWishToWebhook(
     webhookUrl: string,
-    payload: { authorName: string; message: string; createdAt: string }
-  ): Promise<boolean> {
+    payload: WebhookPayload
+  ): Promise<WebhookSendResult> {
+    const testedAt = new Date().toISOString();
     const trimmed = webhookUrl.trim();
-    if (!trimmed) return false;
+    if (!trimmed) {
+      return {
+        ok: false,
+        errorMessage: 'Chưa có Webhook URL.',
+        testedAt,
+      };
+    }
 
     let parsedUrl: URL;
     try {
       parsedUrl = new URL(trimmed);
       if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
-        return false;
+        return {
+          ok: false,
+          errorMessage: 'URL phải bắt đầu bằng https:// hoặc http://.',
+          testedAt,
+        };
       }
     } catch {
-      return false;
+      return {
+        ok: false,
+        errorMessage: 'Định dạng URL Webhook không hợp lệ.',
+        testedAt,
+      };
+    }
+
+    if (
+      parsedUrl.hostname.includes('docs.google.com') &&
+      parsedUrl.pathname.includes('/spreadsheets/')
+    ) {
+      return {
+        ok: false,
+        errorMessage:
+          'Đây là link Google Sheets, không phải Google Apps Script Web App URL (dạng https://script.google.com/macros/s/.../exec).',
+        testedAt,
+      };
+    }
+
+    if (
+      parsedUrl.hostname.includes('script.google.com') &&
+      parsedUrl.pathname.endsWith('/dev')
+    ) {
+      return {
+        ok: false,
+        errorMessage:
+          'Link kết thúc bằng /dev chỉ chạy cho chủ sở hữu khi đã đăng nhập. Hãy dùng URL Deploy Web App kết thúc bằng /exec.',
+        testedAt,
+      };
     }
 
     const d = new Date(payload.createdAt);
@@ -331,24 +394,101 @@ export const weddingStorage = {
       hour12: false,
     })} ${d.toLocaleDateString('vi-VN')}`;
 
+    const requestBody = JSON.stringify({
+      authorName: payload.authorName,
+      message: payload.message,
+      createdAt: payload.createdAt,
+      createdAtFormatted,
+      guestInviteName: payload.guestInviteName || '',
+      sourceUrl: payload.sourceUrl || '',
+    });
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+
     try {
-      // Use text/plain + no-cors so Google Apps Script Web App accepts cross-origin POST without OPTIONS preflight rejection
-      await fetch(parsedUrl.toString(), {
+      // Use text/plain;charset=utf-8 (CORS-safelisted, avoids OPTIONS preflight) with mode: 'cors' + redirect: 'follow'
+      // so Google Apps Script Web App returns real HTTP status & JSON response instead of opaque no-cors masking errors.
+      const response = await fetch(parsedUrl.toString(), {
         method: 'POST',
-        mode: 'no-cors',
+        mode: 'cors',
+        redirect: 'follow',
         headers: {
           'Content-Type': 'text/plain;charset=utf-8',
         },
-        body: JSON.stringify({
-          authorName: payload.authorName,
-          message: payload.message,
-          createdAt: payload.createdAt,
-          createdAtFormatted,
-        }),
+        body: requestBody,
+        signal: controller.signal,
       });
-      return true;
-    } catch {
-      return false;
+
+      window.clearTimeout(timeoutId);
+      const rawText = await response.text();
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          statusCode: response.status,
+          responseText: rawText.slice(0, 240),
+          errorMessage: `Máy chủ trả về mã lỗi HTTP ${response.status}. Kiểm tra lại quyền truy cập Web App (Anyone) và hàm doPost(e).`,
+          testedAt,
+        };
+      }
+
+      const trimmedBody = rawText.trim();
+      if (
+        trimmedBody.startsWith('<!DOCTYPE') ||
+        trimmedBody.startsWith('<html') ||
+        trimmedBody.includes('accounts.google.com')
+      ) {
+        return {
+          ok: false,
+          statusCode: response.status,
+          errorMessage:
+            'Google Apps Script đang yêu cầu đăng nhập Google (trả về trang HTML). Hãy triển khai lại Web App với "Who has access: Anyone (Bất kỳ ai)".',
+          testedAt,
+        };
+      }
+
+      try {
+        const json = JSON.parse(trimmedBody) as {
+          status?: string;
+          message?: string;
+          error?: string;
+        };
+        if (json.status === 'error' || json.error) {
+          return {
+            ok: false,
+            statusCode: response.status,
+            responseText: trimmedBody,
+            errorMessage: `Lỗi trong code Apps Script: ${json.message || json.error}`,
+            testedAt,
+          };
+        }
+      } catch {
+        // Non-JSON plain-text 200 OK response from custom Apps Script is still valid if not HTML error
+      }
+
+      return {
+        ok: true,
+        statusCode: response.status,
+        responseText: trimmedBody || '{"status":"ok"}',
+        testedAt,
+      };
+    } catch (err) {
+      window.clearTimeout(timeoutId);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return {
+          ok: false,
+          errorMessage:
+            'Quá thời gian chờ (12 giây) khi kết nối tới Google Apps Script.',
+          testedAt,
+        };
+      }
+      return {
+        ok: false,
+        errorMessage:
+          'Không thể kết nối hoặc bị trình duyệt chặn CORS. Hãy kiểm tra: (1) URL kết thúc bằng /exec, (2) Quyền triển khai là "Anyone / Bất kỳ ai", (3) Đã cấp quyền truy cập Google Sheet cho Apps Script.',
+        testedAt,
+      };
     }
   },
 };

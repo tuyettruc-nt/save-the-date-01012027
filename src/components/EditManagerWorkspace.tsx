@@ -26,7 +26,11 @@ import {
   GuestInviteEntry,
   WeddingConfigData,
 } from '../config/weddingConfig';
-import { GuestbookWish, weddingStorage } from '../services/weddingStorage';
+import {
+  GuestbookWish,
+  WebhookSendResult,
+  weddingStorage,
+} from '../services/weddingStorage';
 import { formatVietnameseLunarLine, parseDdMmYyyy } from '../utils/lunarCalendar';
 
 type ManagerTab = 'info' | 'guests' | 'music' | 'guestbook';
@@ -48,21 +52,28 @@ interface EditManagerWorkspaceProps {
 const SALUTATION_PRESETS = ['Trân trọng kính mời', 'Thân mời', 'Kính mời'];
 
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['STT', 'Tên người gửi', 'Lời chúc', 'Thời gian gửi']);
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['STT', 'Tên người gửi', 'Lời chúc', 'Thời gian gửi', 'Khách mời / Link']);
+    }
+    var data = JSON.parse(e.postData.contents);
+    var nextIndex = sheet.getLastRow();
+    sheet.appendRow([
+      nextIndex,
+      data.authorName || '',
+      data.message || '',
+      data.createdAtFormatted || data.createdAt || new Date().toLocaleString('vi-VN'),
+      data.guestInviteName || data.sourceUrl || ''
+    ]);
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'ok', row: sheet.getLastRow() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'error', message: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
   }
-  var data = JSON.parse(e.postData.contents);
-  var nextIndex = sheet.getLastRow();
-  sheet.appendRow([
-    nextIndex,
-    data.authorName || '',
-    data.message || '',
-    data.createdAtFormatted || data.createdAt || new Date().toLocaleString('vi-VN')
-  ]);
-  return ContentService
-    .createTextOutput(JSON.stringify({ status: 'ok' }))
-    .setMimeType(ContentService.MimeType.JSON);
 }`;
 
 function formatFullDateTime(isoString: string): string {
@@ -123,7 +134,12 @@ export function EditManagerWorkspace({
   );
   const [copiedScript, setCopiedScript] = useState(false);
   const [webhookTesting, setWebhookTesting] = useState(false);
-  const [webhookTestResult, setWebhookTestResult] = useState('');
+  const [testWishAuthor, setTestWishAuthor] = useState('Khách Mời Test (Admin)');
+  const [testWishMessage, setTestWishMessage] = useState(
+    'Lời chúc thử nghiệm kết nối Sổ lưu bút sang Google Sheets cho Như Quỳnh & Quang Thịnh.'
+  );
+  const [webhookTestResult, setWebhookTestResult] =
+    useState<WebhookSendResult | null>(null);
 
   const rsvpRecords = weddingStorage.getAllRsvps();
 
@@ -335,23 +351,27 @@ export function EditManagerWorkspace({
   const handleTestWebhook = async () => {
     const url = draft.guestbookWebhookUrl.trim();
     if (!url) {
-      setWebhookTestResult('Vui lòng nhập Google Apps Script Webhook URL trước.');
+      setWebhookTestResult({
+        ok: false,
+        errorMessage: 'Vui lòng nhập Google Apps Script Webhook URL trước.',
+        testedAt: new Date().toISOString(),
+      });
       return;
     }
     setWebhookTesting(true);
-    setWebhookTestResult('');
+    setWebhookTestResult(null);
     onPublishConfig(draft);
-    const ok = await weddingStorage.sendWishToWebhook(url, {
-      authorName: 'Kiểm tra kết nối (Test)',
-      message: 'Tin nhắn thử nghiệm từ trang quản lý thiệp cưới Như Quỳnh & Quang Thịnh.',
+    const result = await weddingStorage.sendWishToWebhook(url, {
+      authorName: testWishAuthor.trim() || 'Kiểm tra kết nối (Test)',
+      message:
+        testWishMessage.trim() ||
+        'Tin nhắn thử nghiệm từ trang quản lý thiệp cưới Như Quỳnh & Quang Thịnh.',
       createdAt: new Date().toISOString(),
+      guestInviteName: 'Test từ /edit',
+      sourceUrl: typeof window !== 'undefined' ? window.location.href : '',
     });
     setWebhookTesting(false);
-    setWebhookTestResult(
-      ok
-        ? 'Đã gửi dữ liệu thử nghiệm sang Webhook. Vui lòng kiểm tra Google Sheet của bạn!'
-        : 'URL Webhook không hợp lệ hoặc không thể gửi yêu cầu.'
-    );
+    setWebhookTestResult(result);
   };
 
   const handleCopyAppsScript = async () => {
@@ -1814,7 +1834,7 @@ export function EditManagerWorkspace({
                     type="url"
                     value={draft.guestbookWebhookUrl}
                     onChange={(e) => {
-                      setWebhookTestResult('');
+                      setWebhookTestResult(null);
                       setDraft({
                         ...draft,
                         guestbookWebhookUrl: e.target.value,
@@ -1826,18 +1846,6 @@ export function EditManagerWorkspace({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleTestWebhook()}
-                    disabled={webhookTesting}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-4 py-2.5 text-xs font-semibold text-[#5C0A14] hover:border-[#5C0A14] disabled:opacity-50"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>
-                      {webhookTesting ? 'Đang gửi...' : 'Gửi thử nghiệm'}
-                    </span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={() =>
@@ -1854,11 +1862,89 @@ export function EditManagerWorkspace({
                 </div>
               </div>
 
-              {webhookTestResult && (
-                <p className="mt-3 rounded-md border border-[#5C0A14]/20 bg-[#FFFDF9] px-3.5 py-2 text-xs text-[#5C0A14]">
-                  {webhookTestResult}
-                </p>
-              )}
+              <div className="mt-3 rounded-md border border-[#5C0A14]/15 bg-[#FFFDF9] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#7C3A42]">
+                <strong className="font-semibold text-[#5C0A14]">Lưu ý đồng bộ nhiều thiết bị:</strong>{' '}
+                Nút <em>Lưu Webhook</em> ở đây lưu cấu hình trong trình duyệt hiện tại. Để khách mời mở thiệp trên điện thoại khác cũng gửi được lời chúc vào Google Sheets khi deploy lên Vercel, hãy dán URL <code>/exec</code> này vào biến môi trường{' '}
+                <code>VITE_GUESTBOOK_WEBHOOK_URL</code> trên Vercel (hoặc vào <code>DEFAULT_WEDDING_CONFIG.guestbookWebhookUrl</code> trong <code>src/config/weddingConfig.ts</code>).
+              </div>
+
+              {/* Dedicated Google Sheets Test Sandbox */}
+              <div className="mt-5 rounded-lg border border-[#5C0A14]/18 bg-[#F5EFE6]/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5C0A14]">
+                    Chế Độ Kiểm Tra Kết Nối Thực Tế
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleTestWebhook()}
+                    disabled={webhookTesting}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14] bg-[#5C0A14] px-4 py-2 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A] disabled:opacity-55"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>
+                      {webhookTesting
+                        ? 'Đang gửi kiểm tra...'
+                        : 'Gửi test lời chúc sang Google Sheets'}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className={labelClass}>Tên người gửi mẫu</label>
+                    <input
+                      type="text"
+                      value={testWishAuthor}
+                      onChange={(e) => setTestWishAuthor(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Lời chúc mẫu</label>
+                    <input
+                      type="text"
+                      value={testWishMessage}
+                      onChange={(e) => setTestWishMessage(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                {webhookTestResult && (
+                  <div
+                    role="status"
+                    className={`rounded-md border px-3.5 py-3 text-xs leading-relaxed ${
+                      webhookTestResult.ok
+                        ? 'border-emerald-700/30 bg-emerald-50/80 text-emerald-950'
+                        : 'border-[#8B1A2B]/35 bg-[#FFF4F4] text-[#5C0A14]'
+                    }`}
+                  >
+                    <p className="font-semibold">
+                      {webhookTestResult.ok
+                        ? `Kết nối thành công${
+                            webhookTestResult.statusCode
+                              ? ` (HTTP ${webhookTestResult.statusCode})`
+                              : ''
+                          }`
+                        : `Gửi thất bại${
+                            webhookTestResult.statusCode
+                              ? ` (HTTP ${webhookTestResult.statusCode})`
+                              : ''
+                          }`}
+                    </p>
+                    <p className="mt-1">
+                      {webhookTestResult.ok
+                        ? 'Google Apps Script đã nhận dữ liệu và phản hồi hợp lệ. Hãy kiểm tra dòng mới trong Google Sheet của bạn.'
+                        : webhookTestResult.errorMessage}
+                    </p>
+                    {webhookTestResult.responseText && (
+                      <p className="mt-1.5 rounded bg-black/5 px-2 py-1 font-mono text-[11px] break-all">
+                        Phản hồi thực tế: {webhookTestResult.responseText}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {/* Concise 4-step guide */}
               <div className="mt-6 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-4 sm:p-5 space-y-3">

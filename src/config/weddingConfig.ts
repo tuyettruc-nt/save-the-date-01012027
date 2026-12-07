@@ -208,11 +208,15 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
     'Trân trọng cảm ơn quý khách đã dành thời gian quý báu đến chung vui và gửi những lời chúc phúc chân thành đến Như Quỳnh & Quang Thịnh. Sự hiện diện của quý khách chính là món quà vô giá trong ngày hạnh phúc của hai gia đình.',
 
   music: {
-    title: 'Chỉ Cần Có Nhau',
-    audioUrl: '/assets/aistudio/Chi__Ca__n_Co__Nhau_e2d08747.mp3',
+    title: 'Beautiful in White',
+    audioUrl: '/assets/aistudio/Beautiful_In_White_6d445a9b.mp3',
   },
 
-  guestbookWebhookUrl: '',
+  // Điền URL Google Apps Script (/exec) vào biến môi trường VITE_GUESTBOOK_WEBHOOK_URL
+  // hoặc trực tiếp tại đây để đồng bộ lời chúc từ mọi thiết bị khách mời (Vercel).
+  guestbookWebhookUrl: (
+    import.meta.env.VITE_GUESTBOOK_WEBHOOK_URL || ''
+  ).trim(),
 };
 
 export function isEditRouteActive(): boolean {
