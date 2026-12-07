@@ -217,8 +217,10 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
 
 export function isEditRouteActive(): boolean {
   if (typeof window === 'undefined') return false;
-  const normalizedPath = window.location.pathname.replace(/\/+$/, '') || '/';
-  const hash = window.location.hash || '';
+  const normalizedPath = (
+    window.location.pathname.replace(/\/+$/, '') || '/'
+  ).toLowerCase();
+  const hash = (window.location.hash || '').toLowerCase();
   const params = new URLSearchParams(window.location.search);
 
   return (
