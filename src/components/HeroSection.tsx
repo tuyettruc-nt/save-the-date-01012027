@@ -270,7 +270,7 @@ export function HeroSection({
                           alt={leftPhotoAlt}
                           referrerPolicy="no-referrer"
                           onError={() => setLeftImgError(true)}
-                          className="h-full w-full object-cover object-top"
+                          className="h-full w-full object-cover object-[50%_58%]"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center font-serif text-xl italic text-[#5C0A14]">
@@ -342,7 +342,7 @@ export function HeroSection({
                           alt={rightPhotoAlt}
                           referrerPolicy="no-referrer"
                           onError={() => setRightImgError(true)}
-                          className="h-full w-full object-cover object-center"
+                          className="h-full w-full object-cover object-[50%_65%]"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center font-serif text-xl italic text-[#5C0A14]">

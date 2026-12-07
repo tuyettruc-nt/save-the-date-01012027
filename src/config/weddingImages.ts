@@ -31,13 +31,13 @@ export const WEDDING_IMAGES = {
   envelopePolaroids: {
     // Tấm ảnh nghiêng bên trái trong phong bì đỏ
     left: {
-      url: '/src/assets/images/gallery_aodai_courtyard_1795804288585.jpg',
-      alt: 'Ảnh cô dâu Như Quỳnh trong tà áo dài',
+      url: '/assets/aistudio/2B6A6953aa_4d952cb7.jpg',
+      alt: 'Ảnh cưới Như Quỳnh và Quang Thịnh trao lời hẹn ước bên biển hoàng hôn',
     },
     // Tấm ảnh nghiêng bên phải (ảnh chính) trong phong bì đỏ
     right: {
-      url: '/src/assets/images/hero_couple_portrait_1795804286454.jpg',
-      alt: 'Ảnh cưới Như Quỳnh và Quang Thịnh',
+      url: '/assets/aistudio/2B6A7030a_f91d30bc.jpg',
+      alt: 'Ảnh cưới Như Quỳnh và Quang Thịnh bên bờ biển lúc hoàng hôn',
     },
   },
 
@@ -56,10 +56,10 @@ export const WEDDING_IMAGES = {
     },
     {
       id: 'photo-2',
-      url: '/src/assets/images/gallery_coastal_walk_1795804286769.jpg',
-      caption: 'Dạo bước cùng hoàng hôn biển',
+      url: '/assets/aistudio/2B6A7030a_f91d30bc.jpg',
+      caption: 'Khoảnh khắc hoàng hôn bên biển',
       subtitle: 'Phan Rí Cửa · Golden Hour',
-      aspect: 'landscape',
+      aspect: 'portrait',
     },
     {
       id: 'photo-3',
