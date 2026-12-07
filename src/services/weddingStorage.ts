@@ -21,6 +21,9 @@ export interface GuestbookWish {
   authorName: string;
   message: string;
   createdAt: string;
+  createdAtFormatted?: string;
+  guestInviteName?: string;
+  stt?: number;
 }
 
 export interface WebhookPayload {
@@ -45,8 +48,52 @@ const STORAGE_KEYS = {
   RSVP: 'qt_nq_wedding_rsvp_v2',
   RSVP_LIST: 'qt_nq_wedding_rsvp_list_v2',
   WISHES: 'qt_nq_wedding_wishes_v2',
+  PENDING_WISHES: 'qt_nq_wedding_pending_wishes_v2',
   WEBHOOK_URL: 'qt_nq_wedding_webhook_url_v2',
 };
+
+function getWishSignature(authorName: string, message: string): string {
+  const normAuthor = authorName.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normMsg = message.trim().toLowerCase().replace(/\s+/g, ' ');
+  return `${normAuthor}::${normMsg}`;
+}
+
+export function formatWishDisplayTime(
+  wish: Pick<GuestbookWish, 'createdAt' | 'createdAtFormatted'>
+): string {
+  const formatted = (wish.createdAtFormatted || '').trim();
+  const raw = (wish.createdAt || '').trim();
+
+  if (formatted && Number.isNaN(Date.parse(formatted))) {
+    return formatted;
+  }
+
+  const candidate = formatted || raw;
+  if (!candidate) return '';
+
+  const parsedMs = Date.parse(candidate);
+  if (Number.isNaN(parsedMs)) {
+    return candidate;
+  }
+
+  try {
+    const d = new Date(parsedMs);
+    const time = d.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    const date = d.toLocaleDateString('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+    return `${time} ${date}`;
+  } catch {
+    return candidate;
+  }
+}
 
 const SEED_WISHES: GuestbookWish[] = [
   {
@@ -334,41 +381,238 @@ export const weddingStorage = {
     }
   },
 
-  addWish(authorName: string, message: string): GuestbookWish[] {
+  saveWishes(wishes: GuestbookWish[]): void {
+    try {
+      localStorage.setItem(STORAGE_KEYS.WISHES, JSON.stringify(wishes));
+    } catch {
+      // Ignore storage quota errors
+    }
+  },
+
+  getPendingWishes(): GuestbookWish[] {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.PENDING_WISHES);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as GuestbookWish[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  },
+
+  savePendingWishes(wishes: GuestbookWish[]): void {
+    try {
+      if (wishes.length === 0) {
+        localStorage.removeItem(STORAGE_KEYS.PENDING_WISHES);
+      } else {
+        localStorage.setItem(
+          STORAGE_KEYS.PENDING_WISHES,
+          JSON.stringify(wishes)
+        );
+      }
+    } catch {
+      // Ignore
+    }
+  },
+
+  addWish(
+    authorName: string,
+    message: string,
+    guestInviteName?: string
+  ): GuestbookWish[] {
     const existing = this.getWishes();
+    const nowIso = new Date().toISOString();
     const newWish: GuestbookWish = {
       id: `wish-${Date.now()}`,
       authorName: authorName.trim(),
       message: message.trim(),
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      createdAtFormatted: formatWishDisplayTime({ createdAt: nowIso }),
+      guestInviteName: guestInviteName?.trim() || undefined,
     };
     const updated = [newWish, ...existing];
-    try {
-      localStorage.setItem(STORAGE_KEYS.WISHES, JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
+    this.saveWishes(updated);
+    const pending = this.getPendingWishes();
+    this.savePendingWishes([newWish, ...pending.slice(0, 19)]);
     return updated;
+  },
+
+  markPendingWishSynced(authorName: string, message: string): void {
+    const targetSig = getWishSignature(authorName, message);
+    const remaining = this.getPendingWishes().filter(
+      (item) => getWishSignature(item.authorName, item.message) !== targetSig
+    );
+    this.savePendingWishes(remaining);
   },
 
   deleteWish(id: string): GuestbookWish[] {
     const existing = this.getWishes();
     const updated = existing.filter((item) => item.id !== id);
-    try {
-      localStorage.setItem(STORAGE_KEYS.WISHES, JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
+    this.saveWishes(updated);
+    const remainingPending = this.getPendingWishes().filter(
+      (item) => item.id !== id
+    );
+    this.savePendingWishes(remainingPending);
     return updated;
   },
 
   resetSeedWishes(): GuestbookWish[] {
-    try {
-      localStorage.setItem(STORAGE_KEYS.WISHES, JSON.stringify(SEED_WISHES));
-    } catch {
-      // Ignore
-    }
+    this.saveWishes(SEED_WISHES);
+    this.savePendingWishes([]);
     return SEED_WISHES;
+  },
+
+  async fetchWishesFromWebhook(
+    webhookUrl?: string,
+    preserveLocalIdForWish?: GuestbookWish | null
+  ): Promise<{ ok: boolean; wishes: GuestbookWish[] }> {
+    const fallback = this.getWishes();
+    const targetUrl = (webhookUrl || this.getActiveWebhookUrl()).trim();
+    if (!targetUrl) {
+      return { ok: false, wishes: fallback };
+    }
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(targetUrl);
+      if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+        return { ok: false, wishes: fallback };
+      }
+      if (
+        (parsedUrl.hostname.includes('docs.google.com') &&
+          parsedUrl.pathname.includes('/spreadsheets/')) ||
+        (parsedUrl.hostname.includes('script.google.com') &&
+          parsedUrl.pathname.endsWith('/dev'))
+      ) {
+        return { ok: false, wishes: fallback };
+      }
+      // Cache-buster query param without adding custom HTTP headers (keeps GET as CORS simple request)
+      parsedUrl.searchParams.set('_ts', String(Date.now()));
+    } catch {
+      return { ok: false, wishes: fallback };
+    }
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(parsedUrl.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      window.clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        return { ok: false, wishes: fallback };
+      }
+
+      const data = (await response.json()) as {
+        status?: string;
+        wishes?: Array<{
+          id?: string | number;
+          stt?: string | number;
+          authorName?: string;
+          message?: string;
+          createdAt?: string;
+          createdAtFormatted?: string;
+          guestInviteName?: string;
+        }>;
+      };
+
+      if (!data || data.status !== 'ok' || !Array.isArray(data.wishes)) {
+        return { ok: false, wishes: fallback };
+      }
+
+      const mapped: GuestbookWish[] = data.wishes
+        .map((item, idx) => {
+          const authorName = String(item?.authorName ?? '').trim();
+          const message = String(item?.message ?? '').trim();
+          const sttNum =
+            item?.stt !== undefined && item?.stt !== ''
+              ? Number(item.stt)
+              : NaN;
+          const stt = Number.isFinite(sttNum) ? sttNum : undefined;
+          const createdAtFormatted = String(
+            item?.createdAtFormatted ?? ''
+          ).trim();
+          const createdAt =
+            String(item?.createdAt ?? '').trim() || createdAtFormatted;
+          const rawId =
+            item?.id !== undefined && String(item.id).trim() !== ''
+              ? String(item.id).trim()
+              : `${stt ?? idx}`;
+          return {
+            id: `sheet-${rawId}-${idx}`,
+            authorName,
+            message,
+            createdAt,
+            createdAtFormatted: createdAtFormatted || undefined,
+            guestInviteName: String(item?.guestInviteName ?? '').trim() || undefined,
+            stt,
+          };
+        })
+        .filter((item) => item.authorName.length > 0 && item.message.length > 0);
+
+      // Show newest wishes at top (highest stt first when stt is provided, otherwise reverse Sheet append order)
+      const hasStt = mapped.some((w) => typeof w.stt === 'number');
+      const orderedSheetWishes = hasStt
+        ? [...mapped].sort((a, b) => (b.stt ?? 0) - (a.stt ?? 0))
+        : [...mapped].reverse();
+
+      const sheetSignatures = new Set(
+        orderedSheetWishes.map((w) => getWishSignature(w.authorName, w.message))
+      );
+
+      // Keep optimistic wish ID stable in React list if already synced to avoid UI flicker
+      const finalSheetWishes = preserveLocalIdForWish
+        ? (() => {
+            const targetSig = getWishSignature(
+              preserveLocalIdForWish.authorName,
+              preserveLocalIdForWish.message
+            );
+            let replaced = false;
+            return orderedSheetWishes.map((w) => {
+              if (
+                !replaced &&
+                getWishSignature(w.authorName, w.message) === targetSig
+              ) {
+                replaced = true;
+                return { ...w, id: preserveLocalIdForWish.id };
+              }
+              return w;
+            });
+          })()
+        : orderedSheetWishes;
+
+      // Retain any still-pending local wishes not yet present on Google Sheets, and clear confirmed ones
+      const pending = this.getPendingWishes();
+      const unsyncedPending: GuestbookWish[] = [];
+      const seenPendingSigs = new Set<string>();
+
+      for (const item of pending) {
+        const sig = getWishSignature(item.authorName, item.message);
+        if (!sheetSignatures.has(sig) && !seenPendingSigs.has(sig)) {
+          seenPendingSigs.add(sig);
+          unsyncedPending.push(item);
+        }
+      }
+      this.savePendingWishes(unsyncedPending);
+
+      const merged =
+        finalSheetWishes.length > 0 || unsyncedPending.length > 0
+          ? [...unsyncedPending, ...finalSheetWishes]
+          : fallback;
+
+      if (finalSheetWishes.length > 0 || unsyncedPending.length > 0) {
+        this.saveWishes(merged);
+      }
+
+      return { ok: true, wishes: merged };
+    } catch {
+      window.clearTimeout(timeoutId);
+      return { ok: false, wishes: fallback };
+    }
   },
 
   async sendWishToWebhook(

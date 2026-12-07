@@ -7,7 +7,11 @@ import {
   useScroll,
   useTransform,
 } from 'motion/react';
-import { GuestbookWish, weddingStorage } from '../services/weddingStorage';
+import {
+  formatWishDisplayTime,
+  GuestbookWish,
+  weddingStorage,
+} from '../services/weddingStorage';
 import {
   GoldPaperclip,
   InterlockingHeartsLineArt,
@@ -28,24 +32,8 @@ const SAMPLE_WISH_TEMPLATES = [
   'Chúc cô dâu chú rể sớm có tin vui, gia đình luôn hòa thuận, ấm êm và trọn vẹn yêu thương.',
 ];
 
-function formatWishTime(isoString: string): string {
-  try {
-    const d = new Date(isoString);
-    const time = d.toLocaleTimeString('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    });
-    const date = d.toLocaleDateString('vi-VN', {
-      day: 'numeric',
-      month: 'numeric',
-      year: 'numeric',
-    });
-    return `${time} ${date}`;
-  } catch {
-    return '';
-  }
+function formatWishTime(wish: GuestbookWish): string {
+  return formatWishDisplayTime(wish);
 }
 
 export function RsvpAndGuestbook({
@@ -85,15 +73,32 @@ export function RsvpAndGuestbook({
   }, [initialGuestName]);
 
   useEffect(() => {
-    const syncWishes = () => setWishes(weddingStorage.getWishes());
-    window.addEventListener('storage', syncWishes);
+    const syncWishesFromLocal = () => setWishes(weddingStorage.getWishes());
+    window.addEventListener('storage', syncWishesFromLocal);
     return () => {
-      window.removeEventListener('storage', syncWishes);
+      window.removeEventListener('storage', syncWishesFromLocal);
       if (noticeTimerRef.current !== null) {
         window.clearTimeout(noticeTimerRef.current);
       }
     };
   }, []);
+
+  // Load public guestbook wishes from Google Sheets on mount / Webhook URL change
+  useEffect(() => {
+    let isCancelled = false;
+    const activeUrl = weddingStorage.getActiveWebhookUrl(webhookUrl);
+    if (!activeUrl) return;
+
+    void weddingStorage.fetchWishesFromWebhook(activeUrl).then((res) => {
+      if (!isCancelled && res.ok) {
+        setWishes(res.wishes);
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [webhookUrl]);
 
   const handleFillSampleWish = () => {
     setWishText(
@@ -123,7 +128,13 @@ export function RsvpAndGuestbook({
     setWishSentNotice(null);
     setIsSubmittingWish(true);
 
-    const updated = weddingStorage.addWish(cleanAuthor, cleanMessage);
+    const inviteName =
+      initialGuestName.trim() || 'Khách từ trang thiệp chính';
+    const updated = weddingStorage.addWish(
+      cleanAuthor,
+      cleanMessage,
+      inviteName
+    );
     setWishes(updated);
     const savedWish = updated[0];
     if (savedWish) {
@@ -139,8 +150,7 @@ export function RsvpAndGuestbook({
             authorName: savedWish?.authorName || cleanAuthor,
             message: savedWish?.message || cleanMessage,
             createdAt: savedWish?.createdAt || new Date().toISOString(),
-            guestInviteName:
-              initialGuestName.trim() || 'Khách từ trang thiệp chính',
+            guestInviteName: inviteName,
             sourceUrl:
               typeof window !== 'undefined' ? window.location.href : '',
           },
@@ -153,6 +163,17 @@ export function RsvpAndGuestbook({
             tone: 'success',
             text: 'Cảm ơn bạn đã gửi lời chúc phúc!',
           });
+
+          // Brief wait for Google Sheets to commit the appended row, then sync without duplicating
+          window.setTimeout(() => {
+            void weddingStorage
+              .fetchWishesFromWebhook(activeWebhookUrl, savedWish || null)
+              .then((syncRes) => {
+                if (syncRes.ok) {
+                  setWishes(syncRes.wishes);
+                }
+              });
+          }, 500);
         } else {
           setWishSentNotice({
             tone: 'warning',
@@ -359,7 +380,7 @@ export function RsvpAndGuestbook({
                         {wish.authorName}
                       </h3>
                       <time className="text-[11px] font-serif text-[#5C0A14]/60 tabular-nums shrink-0">
-                        {formatWishTime(wish.createdAt)}
+                        {formatWishTime(wish)}
                       </time>
                     </div>
                     <p className="mt-1.5 font-serif text-sm leading-relaxed text-[#5C0A14]/85">

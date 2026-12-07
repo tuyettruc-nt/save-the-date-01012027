@@ -29,6 +29,7 @@ import {
   WeddingConfigData,
 } from '../config/weddingConfig';
 import {
+  formatWishDisplayTime,
   GuestbookWish,
   WebhookSendResult,
   weddingStorage,
@@ -80,24 +81,8 @@ const APPS_SCRIPT_SNIPPET = `function doPost(e) {
   }
 }`;
 
-function formatFullDateTime(isoString: string): string {
-  try {
-    const d = new Date(isoString);
-    const time = d.toLocaleTimeString('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    });
-    const date = d.toLocaleDateString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-    return `${time} ${date}`;
-  } catch {
-    return isoString;
-  }
+function formatFullDateTime(wish: GuestbookWish): string {
+  return formatWishDisplayTime(wish);
 }
 
 export function EditManagerWorkspace({
@@ -171,6 +156,20 @@ export function EditManagerWorkspace({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'guestbook') return;
+    let isCancelled = false;
+    const url = resolveGuestbookWebhookUrl(draft.guestbookWebhookUrl);
+    void weddingStorage.fetchWishesFromWebhook(url).then((res) => {
+      if (!isCancelled && res.ok) {
+        setWishes(res.wishes);
+      }
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [activeTab, draft.guestbookWebhookUrl]);
 
   const handleSaveAndPublish = (stayInEditor = false, customMsg?: string) => {
     onPublishConfig(draft);
@@ -336,7 +335,7 @@ export function EditManagerWorkspace({
       STT: idx + 1,
       'Tên người gửi': wish.authorName,
       'Lời chúc': wish.message,
-      'Thời gian gửi': formatFullDateTime(wish.createdAt),
+      'Thời gian gửi': formatFullDateTime(wish),
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -376,6 +375,15 @@ export function EditManagerWorkspace({
     );
     setWebhookTesting(false);
     setWebhookTestResult(result);
+    if (result.ok) {
+      window.setTimeout(() => {
+        void weddingStorage.fetchWishesFromWebhook(url).then((res) => {
+          if (res.ok) {
+            setWishes(res.wishes);
+          }
+        });
+      }, 600);
+    }
   };
 
   const handleCopyAppsScript = async () => {
@@ -1769,8 +1777,19 @@ export function EditManagerWorkspace({
                   <button
                     type="button"
                     onClick={() => {
-                      setWishes(weddingStorage.getWishes());
-                      showToast('Đã cập nhật danh sách lời chúc mới nhất');
+                      const url = resolveGuestbookWebhookUrl(
+                        draft.guestbookWebhookUrl
+                      );
+                      void weddingStorage
+                        .fetchWishesFromWebhook(url)
+                        .then((res) => {
+                          setWishes(res.wishes);
+                          showToast(
+                            res.ok
+                              ? 'Đã đồng bộ danh sách lời chúc từ Google Sheets'
+                              : 'Đã làm mới danh sách lời chúc từ bộ nhớ cục bộ'
+                          );
+                        });
                     }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/28 bg-[#FFFDF9] px-3.5 py-2 text-xs font-medium text-[#5C0A14] hover:border-[#5C0A14]"
                   >
@@ -1834,7 +1853,7 @@ export function EditManagerWorkspace({
                             {wish.message}
                           </td>
                           <td className="px-4 py-3 text-xs text-[#7C3A42] tabular-nums">
-                            {formatFullDateTime(wish.createdAt)}
+                            {formatFullDateTime(wish)}
                           </td>
                           <td className="px-4 py-3 text-center">
                             <button
