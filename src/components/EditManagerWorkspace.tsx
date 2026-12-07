@@ -1,4 +1,10 @@
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  ChangeEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as XLSX from 'xlsx';
 import {
   ArrowLeft,
@@ -24,7 +30,6 @@ import {
 import {
   DEFAULT_GUESTBOOK_WEBHOOK_URL,
   DEFAULT_WEDDING_CONFIG,
-  GuestInviteEntry,
   resolveGuestbookWebhookUrl,
   WeddingConfigData,
 } from '../config/weddingConfig';
@@ -40,10 +45,8 @@ type ManagerTab = 'info' | 'guests' | 'music' | 'guestbook';
 
 interface EditManagerWorkspaceProps {
   publishedConfig: WeddingConfigData;
-  guestList: GuestInviteEntry[];
   onPublishConfig: (nextConfig: WeddingConfigData) => void;
   onResetDefaultConfig: () => WeddingConfigData;
-  onUpdateGuestList: (nextGuests: GuestInviteEntry[]) => void;
   onPreviewGuestInvitation: (
     guestName: string,
     limit?: number,
@@ -51,8 +54,6 @@ interface EditManagerWorkspaceProps {
   ) => void;
   onExitToPublished: () => void;
 }
-
-const SALUTATION_PRESETS = ['Trân trọng kính mời', 'Thân mời', 'Kính mời'];
 
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
   try {
@@ -85,12 +86,121 @@ function formatFullDateTime(wish: GuestbookWish): string {
   return formatWishDisplayTime(wish);
 }
 
+function parseBulkGuestNames(rawText: string): {
+  names: string[];
+  duplicateCount: number;
+} {
+  const tokens = rawText.split(/[\r\n,;]+/);
+  const seen = new Set<string>();
+  const names: string[] = [];
+  let duplicateCount = 0;
+
+  for (const token of tokens) {
+    const cleaned = token
+      .replace(/^["'\s]+|["'\s]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) {
+      duplicateCount += 1;
+      continue;
+    }
+    seen.add(key);
+    names.push(cleaned);
+  }
+
+  return { names, duplicateCount };
+}
+
+function splitCsvRow(line: string, delimiter: ',' | ';'): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function extractNamesFromImportedFile(
+  rawFileText: string,
+  fileName: string
+): string {
+  const cleanText = rawFileText.replace(/^\uFEFF/, '').trim();
+  if (!cleanText) return '';
+
+  const isCsv = fileName.toLowerCase().endsWith('.csv');
+  if (!isCsv) {
+    return cleanText;
+  }
+
+  const lines = cleanText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return '';
+
+  const delimiter: ',' | ';' =
+    (lines[0].match(/;/g)?.length || 0) > (lines[0].match(/,/g)?.length || 0)
+      ? ';'
+      : ',';
+  const parsedRows = lines.map((line) => splitCsvRow(line, delimiter));
+  const firstRow = parsedRows[0] || [];
+  const headerKeywords = [
+    'stt',
+    'ten',
+    'tên',
+    'name',
+    'khach moi',
+    'khách mời',
+    'ten khach moi',
+    'tên khách mời',
+    'guest',
+    'link',
+  ];
+  const hasHeader = firstRow.some((cell) =>
+    headerKeywords.includes(cell.toLowerCase().replace(/^["']|["']$/g, '').trim())
+  );
+  const startsWithIndexCol = parsedRows
+    .slice(hasHeader ? 1 : 0)
+    .some((row) => row.length >= 2 && /^\d+$/.test(row[0].trim()));
+
+  if (hasHeader || startsWithIndexCol) {
+    const dataRows = hasHeader ? parsedRows.slice(1) : parsedRows;
+    const extracted = dataRows
+      .map((row) => {
+        if (row.length >= 2 && /^\d+$/.test(row[0].trim())) {
+          return row[1].trim();
+        }
+        return (row[0] || '').trim();
+      })
+      .filter(Boolean);
+    return extracted.join('\n');
+  }
+
+  return cleanText;
+}
+
 export function EditManagerWorkspace({
   publishedConfig,
-  guestList,
   onPublishConfig,
   onResetDefaultConfig,
-  onUpdateGuestList,
   onPreviewGuestInvitation,
   onExitToPublished,
 }: EditManagerWorkspaceProps) {
@@ -105,12 +215,10 @@ export function EditManagerWorkspace({
   const [newQuestionLabel, setNewQuestionLabel] = useState('');
   const [newQuestionPlaceholder, setNewQuestionPlaceholder] = useState('');
 
-  // Guest add / edit state
-  const [newGuestName, setNewGuestName] = useState('');
-  const [newGuestSalutation, setNewGuestSalutation] = useState('Trân trọng kính mời');
-  const [newGuestNote, setNewGuestNote] = useState('');
-  const [newGuestLimit, setNewGuestLimit] = useState('');
-  const [copiedGuestId, setCopiedGuestId] = useState<string | null>(null);
+  // Bulk guest invite link generator state (transient, no long-term storage)
+  const [bulkGuestText, setBulkGuestText] = useState('');
+  const [copiedGuestKey, setCopiedGuestKey] = useState<string | null>(null);
+  const [copiedAllLinks, setCopiedAllLinks] = useState(false);
 
   // Music preview state
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -130,8 +238,6 @@ export function EditManagerWorkspace({
   );
   const [webhookTestResult, setWebhookTestResult] =
     useState<WebhookSendResult | null>(null);
-
-  const rsvpRecords = weddingStorage.getAllRsvps();
 
   const showToast = (msg: string) => {
     setStatusMessage(msg);
@@ -191,61 +297,125 @@ export function EditManagerWorkspace({
     showToast('Đã khôi phục cấu hình mặc định');
   };
 
-  // Guest Manager Actions
-  const handleAddGuest = (e?: FormEvent) => {
-    e?.preventDefault();
-    const name = newGuestName.trim();
-    if (!name) return;
-    const parsedLimit = newGuestLimit ? Number.parseInt(newGuestLimit, 10) : NaN;
-    const salutation = newGuestSalutation.trim();
-    const entry: GuestInviteEntry = {
-      id: `guest-${Date.now()}`,
+  // Bulk Guest Invite Link Generator Actions (lightweight, no persistent storage)
+  const parsedBulkGuests = useMemo(
+    () => parseBulkGuestNames(bulkGuestText),
+    [bulkGuestText]
+  );
+
+  const generatedGuestLinks = useMemo(() => {
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : '';
+    return parsedBulkGuests.names.map((name, idx) => ({
+      key: `${idx}-${name.toLowerCase()}`,
       name,
-      salutation: salutation || undefined,
-      groupNote: newGuestNote.trim() || undefined,
-      maxGuests:
-        Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : undefined,
-      createdAt: new Date().toISOString(),
-    };
-    onUpdateGuestList([entry, ...guestList]);
-    setNewGuestName('');
-    setNewGuestNote('');
-    setNewGuestLimit('');
-    showToast(`Đã tạo link mời cho "${name}"`);
-  };
+      url: origin
+        ? `${origin}/?to=${encodeURIComponent(name)}`
+        : `/?to=${encodeURIComponent(name)}`,
+    }));
+  }, [parsedBulkGuests.names]);
 
-  const handleUpdateGuestItem = (
-    id: string,
-    patch: Partial<GuestInviteEntry>
-  ) => {
-    onUpdateGuestList(
-      guestList.map((item) => (item.id === id ? { ...item, ...patch } : item))
-    );
-  };
-
-  const handleDeleteGuest = (id: string) => {
-    onUpdateGuestList(guestList.filter((item) => item.id !== id));
-    showToast('Đã xóa khách mời khỏi danh sách');
-  };
-
-  const handleCopyInviteLink = async (guest: GuestInviteEntry) => {
-    const url = weddingStorage.buildGuestInviteUrl(
-      guest.name,
-      guest.maxGuests,
-      guest.salutation
-    );
+  const copyPlainText = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(text);
     } catch {
       const textarea = document.createElement('textarea');
-      textarea.value = url;
+      textarea.value = text;
       document.body.appendChild(textarea);
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
     }
-    setCopiedGuestId(guest.id);
-    window.setTimeout(() => setCopiedGuestId(null), 2000);
+  };
+
+  const handleCopySingleLink = async (key: string, url: string) => {
+    await copyPlainText(url);
+    setCopiedGuestKey(key);
+    window.setTimeout(() => {
+      setCopiedGuestKey((curr) => (curr === key ? null : curr));
+    }, 2000);
+  };
+
+  const handleCopyAllLinks = async () => {
+    if (generatedGuestLinks.length === 0) return;
+    const text = generatedGuestLinks
+      .map((item) => `${item.name}: ${item.url}`)
+      .join('\n');
+    await copyPlainText(text);
+    setCopiedAllLinks(true);
+    showToast(`Đã sao chép ${generatedGuestLinks.length} link mời`);
+    window.setTimeout(() => setCopiedAllLinks(false), 2000);
+  };
+
+  const handleImportGuestFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        const extracted = extractNamesFromImportedFile(
+          reader.result,
+          file.name
+        );
+        if (!extracted) {
+          showToast('File không có dữ liệu tên khách mời');
+          return;
+        }
+        setBulkGuestText((prev) =>
+          prev.trim() ? `${prev.trim()}\n${extracted}` : extracted
+        );
+        const count = parseBulkGuestNames(extracted).names.length;
+        showToast(`Đã nhập ${count} tên từ ${file.name}`);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const downloadTextFile = (
+    content: string,
+    filename: string,
+    mimeType: string
+  ) => {
+    const blob = new Blob([content], { type: mimeType });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
+  };
+
+  const handleExportBulkCsv = () => {
+    if (generatedGuestLinks.length === 0) return;
+    const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
+    const header = 'STT,Tên khách mời,Link mời';
+    const rows = generatedGuestLinks.map(
+      (item, idx) =>
+        `${idx + 1},${escapeCsv(item.name)},${escapeCsv(item.url)}`
+    );
+    downloadTextFile(
+      `\uFEFF${[header, ...rows].join('\n')}`,
+      'link-moi-nhu-quynh-quang-thinh.csv',
+      'text/csv;charset=utf-8'
+    );
+    showToast('Đã xuất file CSV link khách mời');
+  };
+
+  const handleExportBulkTxt = () => {
+    if (generatedGuestLinks.length === 0) return;
+    const content = generatedGuestLinks
+      .map((item) => `${item.name}: ${item.url}`)
+      .join('\n');
+    downloadTextFile(
+      content,
+      'link-moi-nhu-quynh-quang-thinh.txt',
+      'text/plain;charset=utf-8'
+    );
+    showToast('Đã xuất file TXT link khách mời');
   };
 
   // Music Actions
@@ -1355,257 +1525,225 @@ export function EditManagerWorkspace({
           </div>
         )}
 
-        {/* TAB 2: KHÁCH MỜI & LINK CÁ NHÂN HÓA */}
+        {/* TAB 2: TẠO LINK KHÁCH MỜI HÀNG LOẠT */}
         {activeTab === 'guests' && (
           <div className="space-y-6">
             <section className={cardClass}>
-              <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
-                Quản Lý Khách Mời &amp; Tự Tạo Link Mời Riêng
-              </h2>
-              <p className="mt-1 text-xs text-[#7C3A42]">
-                Nhập tên khách mời (kèm lời xưng hô hoặc ghi chú nếu muốn). Hệ thống tự động lưu và sinh đường dẫn cá nhân hóa dạng{' '}
-                <code className="rounded bg-[#F5EFE6] px-1.5 py-0.5 text-[#5C0A14]">
-                  ?guest=Ten+Khach
-                </code>{' '}
-                để gửi trực tiếp cho từng người.
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
+                    Tạo Link Khách Mời Hàng Loạt
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[#7C3A42]">
+                    Dán danh sách tên khách mời (mỗi dòng 1 tên, hoặc ngăn cách bằng dấu phẩy / chấm phẩy) hoặc nhập từ file{' '}
+                    <code className="rounded bg-[#F5EFE6] px-1.5 py-0.5 text-[#5C0A14]">
+                      .txt
+                    </code>{' '}
+                    /{' '}
+                    <code className="rounded bg-[#F5EFE6] px-1.5 py-0.5 text-[#5C0A14]">
+                      .csv
+                    </code>
+                    . Hệ thống tự lọc trùng, bỏ dòng trống và tạo nhanh link{' '}
+                    <code className="rounded bg-[#F5EFE6] px-1.5 py-0.5 text-[#5C0A14]">
+                      /?to=...
+                    </code>{' '}
+                    gọn nhẹ, không lưu trữ lâu dài.
+                  </p>
+                </div>
+              </div>
 
-              {/* Add Guest Form */}
-              <form
-                onSubmit={handleAddGuest}
-                className="mt-5 rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3"
-              >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                  <div className="sm:col-span-4">
-                    <label className={labelClass}>Tên khách mời *</label>
-                    <input
-                      type="text"
-                      value={newGuestName}
-                      onChange={(e) => setNewGuestName(e.target.value)}
-                      placeholder="Ví dụ: Anh Minh / Gia đình Chị Lan"
-                      required
-                      className={inputClass}
-                    />
-                  </div>
+              <div className="mt-5 rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="bulk-guest-names" className={labelClass}>
+                    Danh sách tên khách mời
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Import file .TXT / .CSV</span>
+                      <input
+                        type="file"
+                        accept=".txt,.csv,text/plain,text/csv"
+                        onChange={handleImportGuestFile}
+                        className="sr-only"
+                      />
+                    </label>
 
-                  <div className="sm:col-span-3">
-                    <label className={labelClass}>Lời xưng hô (tùy chọn)</label>
-                    <input
-                      type="text"
-                      value={newGuestSalutation}
-                      onChange={(e) => setNewGuestSalutation(e.target.value)}
-                      placeholder="Trân trọng kính mời / Thân mời"
-                      className={inputClass}
-                    />
-                  </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBulkGuestText(
+                          'Anh Minh\nGia Đình Chị Lan\nNhóm Bạn Đại Học'
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#5C0A14]/20 bg-[#FFFDF9] px-3 py-1.5 text-xs font-medium text-[#7C3A42] transition-colors hover:border-[#5C0A14] hover:text-[#5C0A14]"
+                    >
+                      <span>Điền mẫu nhanh</span>
+                    </button>
 
-                  <div className="sm:col-span-3">
-                    <label className={labelClass}>Nhóm / Ghi chú</label>
-                    <input
-                      type="text"
-                      value={newGuestNote}
-                      onChange={(e) => setNewGuestNote(e.target.value)}
-                      placeholder="Bạn đại học, Đồng nghiệp..."
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>Số khách</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={newGuestLimit}
-                      onChange={(e) => setNewGuestLimit(e.target.value)}
-                      placeholder="Tuỳ"
-                      className={inputClass}
-                    />
+                    {bulkGuestText.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setBulkGuestText('')}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#5C0A14]/20 bg-transparent px-3 py-1.5 text-xs font-medium text-[#7C3A42] transition-colors hover:border-[#5C0A14] hover:text-[#5C0A14]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Xóa trắng</span>
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                <textarea
+                  id="bulk-guest-names"
+                  rows={6}
+                  value={bulkGuestText}
+                  onChange={(e) => setBulkGuestText(e.target.value)}
+                  placeholder={
+                    'Ví dụ:\nAnh Minh\nGia Đình Chị Lan\nBạn Thảo, Anh Quân; Nhóm Bạn Đại Học'
+                  }
+                  className={`${inputClass} mt-0 resize-y leading-relaxed`}
+                />
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-[#7C3A42]">Gợi ý xưng hô:</span>
-                    {SALUTATION_PRESETS.map((preset) => (
+                  <p className="text-xs text-[#7C3A42]">
+                    Đã nhận diện{' '}
+                    <strong className="font-semibold text-[#5C0A14]">
+                      {generatedGuestLinks.length}
+                    </strong>{' '}
+                    tên hợp lệ
+                    {parsedBulkGuests.duplicateCount > 0 && (
+                      <span>
+                        {' '}
+                        (đã tự động lọc bỏ {parsedBulkGuests.duplicateCount} tên trùng)
+                      </span>
+                    )}
+                    .
+                  </p>
+
+                  {generatedGuestLinks.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
-                        key={preset}
                         type="button"
-                        onClick={() => setNewGuestSalutation(preset)}
-                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-                          newGuestSalutation === preset
-                            ? 'border-[#5C0A14] bg-[#5C0A14] text-[#FAF6F0]'
-                            : 'border-[#5C0A14]/25 bg-[#FFFDF9] text-[#5C0A14] hover:border-[#5C0A14]'
-                        }`}
+                        onClick={() => void handleCopyAllLinks()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-3.5 py-2 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
                       >
-                        {preset}
+                        {copiedAllLinks ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Đã sao chép tất cả</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy tất cả link</span>
+                          </>
+                        )}
                       </button>
-                    ))}
-                  </div>
 
-                  <button
-                    type="submit"
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-4 py-2 text-xs font-semibold text-[#FAF6F0] hover:bg-[#6B0F1A] whitespace-nowrap"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Thêm &amp; Tạo Link Mời</span>
-                  </button>
+                      <button
+                        type="button"
+                        onClick={handleExportBulkCsv}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-3.5 py-2 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Xuất CSV</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleExportBulkTxt}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-3.5 py-2 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>Xuất TXT</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-              </form>
+              </div>
 
-              {/* Guest List */}
-              <div className="mt-6 space-y-3">
-                {guestList.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-[#7C3A42]">
-                    Chưa có khách mời trong danh sách. Hãy nhập tên khách mời ở trên để tạo link riêng.
+              {/* Generated Bulk Links Table */}
+              <div className="mt-6">
+                {generatedGuestLinks.length === 0 ? (
+                  <p className="rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] py-8 text-center text-sm text-[#7C3A42]">
+                    Dán danh sách tên hoặc nhập file .txt / .csv ở trên để tạo link mời hàng loạt ngay lập tức.
                   </p>
                 ) : (
-                  guestList.map((guest) => {
-                    const inviteUrl = weddingStorage.buildGuestInviteUrl(
-                      guest.name,
-                      guest.maxGuests,
-                      guest.salutation
-                    );
-                    const isCopied = copiedGuestId === guest.id;
-                    const matchedRsvp = rsvpRecords.find(
-                      (r) =>
-                        r.guestName.trim().toLowerCase() ===
-                        guest.name.trim().toLowerCase()
-                    );
-                    const rsvpStatusText = matchedRsvp
-                      ? matchedRsvp.status === 'attending'
-                        ? `Sẽ tham dự (${matchedRsvp.guestCount} khách)`
-                        : matchedRsvp.status === 'declined'
-                          ? 'Không tham dự'
-                          : `Chưa chắc chắn (${matchedRsvp.guestCount} khách)`
-                      : 'Chưa phản hồi';
-
-                    return (
-                      <div
-                        key={guest.id}
-                        className="flex flex-col justify-between gap-4 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-4"
-                      >
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-center">
-                          <div className="sm:col-span-3">
-                            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#7C3A42] sm:hidden">
-                              Tên khách
-                            </label>
-                            <input
-                              type="text"
-                              value={guest.name}
-                              onChange={(e) =>
-                                handleUpdateGuestItem(guest.id, {
-                                  name: e.target.value,
-                                })
-                              }
-                              aria-label="Tên khách mời"
-                              className="w-full rounded border border-[#5C0A14]/18 bg-[#FAF6F0] px-3 py-1.5 font-serif text-lg font-semibold text-[#5C0A14] focus:border-[#5C0A14] focus:outline-none"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-3">
-                            <input
-                              type="text"
-                              value={guest.salutation || ''}
-                              onChange={(e) =>
-                                handleUpdateGuestItem(guest.id, {
-                                  salutation: e.target.value,
-                                })
-                              }
-                              placeholder="Lời xưng hô..."
-                              aria-label="Lời xưng hô"
-                              className="w-full rounded border border-[#5C0A14]/15 bg-[#FAF6F0] px-3 py-1.5 text-xs text-[#5C0A14] focus:border-[#5C0A14] focus:outline-none"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <input
-                              type="text"
-                              value={guest.groupNote || ''}
-                              onChange={(e) =>
-                                handleUpdateGuestItem(guest.id, {
-                                  groupNote: e.target.value,
-                                })
-                              }
-                              placeholder="Ghi chú nhóm..."
-                              aria-label="Ghi chú nhóm"
-                              className="w-full rounded border border-[#5C0A14]/15 bg-[#FAF6F0] px-3 py-1.5 text-xs text-[#7C3A42] focus:border-[#5C0A14] focus:outline-none"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-4">
-                            <div className="flex items-center gap-2">
-                              <p
-                                title={inviteUrl}
-                                className="flex-1 truncate rounded border border-[#5C0A14]/12 bg-[#F5EFE6] px-2.5 py-1.5 text-[11px] text-[#5C0A14]/85"
-                              >
-                                {inviteUrl}
-                              </p>
-                              <span className="hidden xl:inline-block shrink-0 text-[11px] text-[#7C3A42]">
-                                {rsvpStatusText}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#5C0A14]/10 pt-3">
-                          <span className="text-[11px] text-[#7C3A42]">
-                            Xưng hô:{' '}
-                            <strong className="font-medium text-[#5C0A14]">
-                              {guest.salutation?.trim() || 'Trân trọng kính mời'}{' '}
-                              {guest.name}
-                            </strong>
-                          </span>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyInviteLink(guest)}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FAF6F0] px-3 py-1.5 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]"
+                  <div className="overflow-x-auto rounded-lg border border-[#5C0A14]/18 bg-[#FFFDF9]">
+                    <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-[#5C0A14]/15 bg-[#F5EFE6] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C0A14]">
+                          <th className="w-14 px-4 py-3 text-center">STT</th>
+                          <th className="w-52 px-4 py-3">Tên khách mời</th>
+                          <th className="px-4 py-3">Link mời (?to=...)</th>
+                          <th className="w-44 px-4 py-3 text-right">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#5C0A14]/10">
+                        {generatedGuestLinks.map((item, idx) => {
+                          const isCopied = copiedGuestKey === item.key;
+                          return (
+                            <tr
+                              key={item.key}
+                              className="transition-colors hover:bg-[#FAF6F0]/60"
                             >
-                              {isCopied ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5" />
-                                  <span>Đã sao chép</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3.5 w-3.5" />
-                                  <span>Sao chép link</span>
-                                </>
-                              )}
-                            </button>
+                              <td className="px-4 py-3 text-center text-xs font-medium text-[#7C3A42] tabular-nums">
+                                {idx + 1}
+                              </td>
+                              <td className="px-4 py-3 font-serif text-base font-semibold text-[#5C0A14]">
+                                {item.name}
+                              </td>
+                              <td className="px-4 py-3">
+                                <p
+                                  title={item.url}
+                                  className="max-w-[320px] truncate rounded border border-[#5C0A14]/12 bg-[#F5EFE6]/80 px-2.5 py-1.5 font-mono text-[11px] text-[#5C0A14]/85 select-all"
+                                >
+                                  {item.url}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCopySingleLink(item.key, item.url)
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#5C0A14]/30 bg-[#FAF6F0] px-2.5 py-1.5 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]"
+                                  >
+                                    {isCopied ? (
+                                      <>
+                                        <Check className="h-3.5 w-3.5" />
+                                        <span>Đã chép</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3.5 w-3.5" />
+                                        <span>Copy</span>
+                                      </>
+                                    )}
+                                  </button>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onPublishConfig(draft);
-                                onPreviewGuestInvitation(
-                                  guest.name,
-                                  guest.maxGuests,
-                                  guest.salutation
-                                );
-                              }}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-3.5 py-1.5 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>Mở xem thử</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteGuest(guest.id)}
-                              aria-label={`Xoá khách ${guest.name}`}
-                              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-[#5C0A14]/20 px-2.5 text-xs text-[#7C3A42] hover:bg-[#5C0A14] hover:text-[#FAF6F0]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>Xóa</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onPublishConfig(draft);
+                                      onPreviewGuestInvitation(item.name);
+                                    }}
+                                    title="Mở xem thử thiệp mời"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#5C0A14] px-2.5 py-1.5 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    <span>Mở thử</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
             </section>

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  GuestInviteEntry,
   parseGuestQueryFromUrl,
   WeddingConfigData,
 } from './config/weddingConfig';
@@ -29,9 +28,6 @@ export default function App() {
   );
   const [publishedConfig, setPublishedConfig] = useState<WeddingConfigData>(() =>
     weddingStorage.getPublishedConfig()
-  );
-  const [guestList, setGuestList] = useState<GuestInviteEntry[]>(() =>
-    weddingStorage.getGuestList()
   );
 
   // Active guest personalization state
@@ -62,11 +58,10 @@ export default function App() {
     };
   }, []);
 
-  // Sync published configuration and guest list across browser tabs (e.g. /edit -> /)
+  // Sync published configuration across browser tabs (e.g. /edit -> /)
   useEffect(() => {
     const syncFromStorage = () => {
       setPublishedConfig(weddingStorage.getPublishedConfig());
-      setGuestList(weddingStorage.getGuestList());
     };
 
     window.addEventListener('storage', syncFromStorage);
@@ -83,7 +78,7 @@ export default function App() {
       url.pathname = '/';
       url.hash = '';
       if (guestName && guestName.trim()) {
-        url.searchParams.set('guest', guestName.trim());
+        url.searchParams.set('to', guestName.trim());
       }
       if (salutation && salutation.trim()) {
         url.searchParams.set('salutation', salutation.trim());
@@ -116,11 +111,6 @@ export default function App() {
     return defaults;
   };
 
-  const handleUpdateGuestList = (nextGuests: GuestInviteEntry[]) => {
-    setGuestList(nextGuests);
-    weddingStorage.saveGuestList(nextGuests);
-  };
-
   const handlePreviewGuestInvitation = (
     guestName: string,
     limit?: number,
@@ -134,10 +124,8 @@ export default function App() {
     return (
       <EditManagerWorkspace
         publishedConfig={publishedConfig}
-        guestList={guestList}
         onPublishConfig={handlePublishConfig}
         onResetDefaultConfig={handleResetDefaultConfig}
-        onUpdateGuestList={handleUpdateGuestList}
         onPreviewGuestInvitation={handlePreviewGuestInvitation}
         onExitToPublished={() => navigateToPublishedRoot()}
       />

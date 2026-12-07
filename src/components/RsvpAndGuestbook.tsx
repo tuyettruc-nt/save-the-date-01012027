@@ -12,6 +12,7 @@ import {
   GuestbookWish,
   weddingStorage,
 } from '../services/weddingStorage';
+import { parseGuestQueryFromUrl } from '../config/weddingConfig';
 import {
   GoldPaperclip,
   InterlockingHeartsLineArt,
@@ -128,8 +129,18 @@ export function RsvpAndGuestbook({
     setWishSentNotice(null);
     setIsSubmittingWish(true);
 
-    const inviteName =
-      initialGuestName.trim() || 'Khách từ trang thiệp chính';
+    const currentUrl =
+      typeof window !== 'undefined' ? window.location.href : '';
+    const urlGuest = parseGuestQueryFromUrl().guestName.trim();
+    const resolvedGuestName = urlGuest || initialGuestName.trim();
+    const inviteName = resolvedGuestName
+      ? currentUrl
+        ? `${resolvedGuestName} (${currentUrl})`
+        : resolvedGuestName
+      : currentUrl
+        ? `Khách từ trang thiệp chính (${currentUrl})`
+        : 'Khách từ trang thiệp chính';
+
     const updated = weddingStorage.addWish(
       cleanAuthor,
       cleanMessage,
@@ -151,8 +162,7 @@ export function RsvpAndGuestbook({
             message: savedWish?.message || cleanMessage,
             createdAt: savedWish?.createdAt || new Date().toISOString(),
             guestInviteName: inviteName,
-            sourceUrl:
-              typeof window !== 'undefined' ? window.location.href : '',
+            sourceUrl: currentUrl,
           },
           activeWebhookUrl
         );

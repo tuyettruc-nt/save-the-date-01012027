@@ -275,7 +275,7 @@ export function parseGuestQueryFromUrl(): {
     };
   }
   const params = new URLSearchParams(window.location.search);
-  const rawGuest = params.get('guest') || params.get('to') || '';
+  const rawGuest = params.get('to') || params.get('guest') || '';
   const cleanedGuest = rawGuest.replace(/\+/g, ' ').trim();
   const rawSalutation = params.get('salutation') || params.get('prefix') || '';
   const cleanedSalutation = rawSalutation.replace(/\+/g, ' ').trim();

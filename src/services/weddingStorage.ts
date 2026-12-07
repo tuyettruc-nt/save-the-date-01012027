@@ -326,7 +326,7 @@ export const weddingStorage = {
     const url = new URL(window.location.origin);
     url.pathname = '/';
     url.hash = '';
-    url.searchParams.set('guest', guestName.trim());
+    url.searchParams.set('to', guestName.trim());
     if (salutation && salutation.trim()) {
       url.searchParams.set('salutation', salutation.trim());
     }
