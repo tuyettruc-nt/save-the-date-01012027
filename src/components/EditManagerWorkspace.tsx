@@ -406,15 +406,13 @@ export function EditManagerWorkspace({
   );
   const envWebhookUrl = (import.meta.env.VITE_GUESTBOOK_WEBHOOK_URL || '').trim();
   const webhookSourceLabel = (() => {
-    const customTrimmed = draft.guestbookWebhookUrl.trim();
     if (
-      customTrimmed &&
-      customTrimmed !== DEFAULT_GUESTBOOK_WEBHOOK_URL &&
-      customTrimmed !== envWebhookUrl
+      effectiveWebhookUrl !== DEFAULT_GUESTBOOK_WEBHOOK_URL &&
+      effectiveWebhookUrl !== envWebhookUrl
     ) {
       return 'URL tùy chỉnh trong /edit';
     }
-    if (envWebhookUrl) {
+    if (envWebhookUrl && effectiveWebhookUrl === envWebhookUrl) {
       return 'Biến môi trường VITE_GUESTBOOK_WEBHOOK_URL';
     }
     return 'URL mặc định gắn sẵn trong code';

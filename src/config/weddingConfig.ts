@@ -110,13 +110,27 @@ export interface WeddingConfigData {
 }
 
 export const DEFAULT_GUESTBOOK_WEBHOOK_URL =
-  'https://script.google.com/macros/s/AKfycbxGoh4Yrv9OswAms9FLFn6f-gEwiBX1Z-ZUQi5-z8Oe09iSyUkXM8F1fd3fyFbcTpkH/exec';
+  'https://script.google.com/macros/s/AKfycbxwNDYOXZ6LHhfoNRS995rpoa6AJpy8zDYuqa552k-UqspLmTRMvjZe3WeHXMitsqos/exec';
+
+const LEGACY_BROKEN_WEBHOOK_IDS = [
+  'AKfycbxGoh4Yrv9OswAms9FLFn6f-gEwiBX1Z-ZUQi5-z8Oe09iSyUkXM8F1fd3fyFbcTpkH',
+];
+
+export function isLegacyBrokenWebhookUrl(url?: string): boolean {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return false;
+  return LEGACY_BROKEN_WEBHOOK_IDS.some((id) => trimmed.includes(id));
+}
 
 export function resolveGuestbookWebhookUrl(customUrl?: string): string {
   const fromEditor = (customUrl || '').trim();
-  if (fromEditor) return fromEditor;
+  if (fromEditor && !isLegacyBrokenWebhookUrl(fromEditor)) {
+    return fromEditor;
+  }
   const fromEnv = (import.meta.env.VITE_GUESTBOOK_WEBHOOK_URL || '').trim();
-  if (fromEnv) return fromEnv;
+  if (fromEnv && !isLegacyBrokenWebhookUrl(fromEnv)) {
+    return fromEnv;
+  }
   return DEFAULT_GUESTBOOK_WEBHOOK_URL;
 }
 

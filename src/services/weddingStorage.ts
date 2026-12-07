@@ -1,6 +1,7 @@
 import {
   DEFAULT_WEDDING_CONFIG,
   GuestInviteEntry,
+  isLegacyBrokenWebhookUrl,
   resolveGuestbookWebhookUrl,
   WeddingConfigData,
 } from '../config/weddingConfig';
@@ -158,7 +159,14 @@ function cloneDefaultConfig(): WeddingConfigData {
 export const weddingStorage = {
   getSavedWebhookUrl(): string {
     try {
-      return (localStorage.getItem(STORAGE_KEYS.WEBHOOK_URL) || '').trim();
+      const raw = (localStorage.getItem(STORAGE_KEYS.WEBHOOK_URL) || '').trim();
+      if (!raw || isLegacyBrokenWebhookUrl(raw)) {
+        if (raw) {
+          localStorage.removeItem(STORAGE_KEYS.WEBHOOK_URL);
+        }
+        return '';
+      }
+      return raw;
     } catch {
       return '';
     }
@@ -167,7 +175,7 @@ export const weddingStorage = {
   saveWebhookUrl(url: string): void {
     try {
       const trimmed = (url || '').trim();
-      if (trimmed) {
+      if (trimmed && !isLegacyBrokenWebhookUrl(trimmed)) {
         localStorage.setItem(STORAGE_KEYS.WEBHOOK_URL, trimmed);
       } else {
         localStorage.removeItem(STORAGE_KEYS.WEBHOOK_URL);
@@ -181,7 +189,7 @@ export const weddingStorage = {
     const saved = this.getSavedWebhookUrl();
     if (saved) return saved;
     const fromArg = (overrideUrl || '').trim();
-    if (fromArg) return fromArg;
+    if (fromArg && !isLegacyBrokenWebhookUrl(fromArg)) return fromArg;
     return resolveGuestbookWebhookUrl();
   },
 
@@ -467,7 +475,11 @@ export const weddingStorage = {
     preserveLocalIdForWish?: GuestbookWish | null
   ): Promise<{ ok: boolean; wishes: GuestbookWish[] }> {
     const fallback = this.getWishes();
-    const targetUrl = (webhookUrl || this.getActiveWebhookUrl()).trim();
+    const candidate = (webhookUrl || this.getActiveWebhookUrl()).trim();
+    const targetUrl =
+      !candidate || isLegacyBrokenWebhookUrl(candidate)
+        ? this.getActiveWebhookUrl()
+        : candidate;
     if (!targetUrl) {
       return { ok: false, wishes: fallback };
     }
@@ -620,7 +632,11 @@ export const weddingStorage = {
     payload: WebhookPayload
   ): Promise<WebhookSendResult> {
     const testedAt = new Date().toISOString();
-    const trimmed = webhookUrl.trim();
+    const rawTrimmed = webhookUrl.trim();
+    const trimmed =
+      !rawTrimmed || isLegacyBrokenWebhookUrl(rawTrimmed)
+        ? resolveGuestbookWebhookUrl()
+        : rawTrimmed;
     if (!trimmed) {
       return {
         ok: false,
