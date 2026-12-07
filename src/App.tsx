@@ -62,6 +62,17 @@ export default function App() {
     };
   }, []);
 
+  // Sync published configuration and guest list across browser tabs (e.g. /edit -> /)
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setPublishedConfig(weddingStorage.getPublishedConfig());
+      setGuestList(weddingStorage.getGuestList());
+    };
+
+    window.addEventListener('storage', syncFromStorage);
+    return () => window.removeEventListener('storage', syncFromStorage);
+  }, []);
+
   const navigateToPublishedRoot = (
     guestName?: string,
     limit?: number,

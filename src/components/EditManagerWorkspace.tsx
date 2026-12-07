@@ -357,16 +357,23 @@ export function EditManagerWorkspace({
     const url = resolveGuestbookWebhookUrl(draft.guestbookWebhookUrl);
     setWebhookTesting(true);
     setWebhookTestResult(null);
-    onPublishConfig({ ...draft, guestbookWebhookUrl: url });
-    const result = await weddingStorage.sendWishToWebhook(url, {
-      authorName: testWishAuthor.trim() || 'Kiểm tra kết nối (Test)',
-      message:
-        testWishMessage.trim() ||
-        'Tin nhắn thử nghiệm từ trang quản lý thiệp cưới Như Quỳnh & Quang Thịnh.',
-      createdAt: new Date().toISOString(),
-      guestInviteName: 'Test từ /edit',
-      sourceUrl: typeof window !== 'undefined' ? window.location.href : '',
-    });
+    const nextConfig = { ...draft, guestbookWebhookUrl: url };
+    setDraft(nextConfig);
+    weddingStorage.saveWebhookUrl(url);
+    onPublishConfig(nextConfig);
+    const result = await weddingStorage.submitGuestbookWishToSheet(
+      {
+        authorName: testWishAuthor.trim() || 'Kiểm tra kết nối (Test)',
+        message:
+          testWishMessage.trim() ||
+          'Tin nhắn thử nghiệm từ trang quản lý thiệp cưới Như Quỳnh & Quang Thịnh.',
+        createdAt: new Date().toISOString(),
+        guestInviteName: 'Test từ /edit',
+        sourceUrl: typeof window !== 'undefined' ? window.location.href : '',
+      },
+      url,
+      true
+    );
     setWebhookTesting(false);
     setWebhookTestResult(result);
   };
@@ -1879,12 +1886,19 @@ export function EditManagerWorkspace({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      handleSaveAndPublish(
-                        true,
-                        'Đã lưu Google Apps Script Webhook URL'
-                      )
-                    }
+                    onClick={() => {
+                      const resolvedUrl = resolveGuestbookWebhookUrl(
+                        draft.guestbookWebhookUrl
+                      );
+                      const nextDraft = {
+                        ...draft,
+                        guestbookWebhookUrl: resolvedUrl,
+                      };
+                      setDraft(nextDraft);
+                      weddingStorage.saveWebhookUrl(resolvedUrl);
+                      onPublishConfig(nextDraft);
+                      showToast('Đã lưu Google Apps Script Webhook URL');
+                    }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-4 py-2.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#6B0F1A]"
                   >
                     <Save className="h-3.5 w-3.5" />

@@ -45,6 +45,7 @@ const STORAGE_KEYS = {
   RSVP: 'qt_nq_wedding_rsvp_v2',
   RSVP_LIST: 'qt_nq_wedding_rsvp_list_v2',
   WISHES: 'qt_nq_wedding_wishes_v2',
+  WEBHOOK_URL: 'qt_nq_wedding_webhook_url_v2',
 };
 
 const SEED_WISHES: GuestbookWish[] = [
@@ -108,10 +109,46 @@ function cloneDefaultConfig(): WeddingConfigData {
  * directly with Supabase table queries later.
  */
 export const weddingStorage = {
+  getSavedWebhookUrl(): string {
+    try {
+      return (localStorage.getItem(STORAGE_KEYS.WEBHOOK_URL) || '').trim();
+    } catch {
+      return '';
+    }
+  },
+
+  saveWebhookUrl(url: string): void {
+    try {
+      const trimmed = (url || '').trim();
+      if (trimmed) {
+        localStorage.setItem(STORAGE_KEYS.WEBHOOK_URL, trimmed);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.WEBHOOK_URL);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  },
+
+  getActiveWebhookUrl(overrideUrl?: string): string {
+    const saved = this.getSavedWebhookUrl();
+    if (saved) return saved;
+    const fromArg = (overrideUrl || '').trim();
+    if (fromArg) return fromArg;
+    return resolveGuestbookWebhookUrl();
+  },
+
   getPublishedConfig(): WeddingConfigData {
     try {
+      const savedWebhook = this.getSavedWebhookUrl();
       const raw = localStorage.getItem(STORAGE_KEYS.PUBLISHED_CONFIG);
-      if (!raw) return cloneDefaultConfig();
+      if (!raw) {
+        const base = cloneDefaultConfig();
+        if (savedWebhook) {
+          base.guestbookWebhookUrl = resolveGuestbookWebhookUrl(savedWebhook);
+        }
+        return base;
+      }
       const parsed = JSON.parse(raw) as Partial<WeddingConfigData>;
       const base = cloneDefaultConfig();
       return {
@@ -176,9 +213,10 @@ export const weddingStorage = {
           };
         })(),
         guestbookWebhookUrl: resolveGuestbookWebhookUrl(
-          typeof parsed.guestbookWebhookUrl === 'string'
-            ? parsed.guestbookWebhookUrl
-            : undefined
+          savedWebhook ||
+            (typeof parsed.guestbookWebhookUrl === 'string'
+              ? parsed.guestbookWebhookUrl
+              : undefined)
         ),
       };
     } catch {
@@ -187,6 +225,7 @@ export const weddingStorage = {
   },
 
   savePublishedConfig(config: WeddingConfigData): void {
+    this.saveWebhookUrl(config.guestbookWebhookUrl);
     try {
       localStorage.setItem(STORAGE_KEYS.PUBLISHED_CONFIG, JSON.stringify(config));
     } catch {
@@ -197,6 +236,7 @@ export const weddingStorage = {
   resetPublishedConfig(): WeddingConfigData {
     try {
       localStorage.removeItem(STORAGE_KEYS.PUBLISHED_CONFIG);
+      localStorage.removeItem(STORAGE_KEYS.WEBHOOK_URL);
     } catch {
       // Ignore
     }
@@ -445,5 +485,26 @@ export const weddingStorage = {
         testedAt,
       };
     }
+  },
+
+  async submitGuestbookWishToSheet(
+    payload: WebhookPayload,
+    overrideWebhookUrl?: string,
+    preferOverride = false
+  ): Promise<WebhookSendResult> {
+    const resolvedUrl = preferOverride
+      ? resolveGuestbookWebhookUrl(overrideWebhookUrl)
+      : this.getActiveWebhookUrl(overrideWebhookUrl);
+
+    return this.sendWishToWebhook(resolvedUrl, {
+      authorName: payload.authorName.trim(),
+      message: payload.message.trim(),
+      createdAt: payload.createdAt || new Date().toISOString(),
+      guestInviteName:
+        payload.guestInviteName?.trim() || 'Khách từ trang thiệp chính',
+      sourceUrl:
+        payload.sourceUrl ||
+        (typeof window !== 'undefined' ? window.location.href : ''),
+    });
   },
 };

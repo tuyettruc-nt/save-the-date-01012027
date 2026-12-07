@@ -7,7 +7,6 @@ import {
   useScroll,
   useTransform,
 } from 'motion/react';
-import { resolveGuestbookWebhookUrl } from '../config/weddingConfig';
 import { GuestbookWish, weddingStorage } from '../services/weddingStorage';
 import {
   GoldPaperclip,
@@ -68,6 +67,7 @@ export function RsvpAndGuestbook({
   const [wishError, setWishError] = useState('');
 
   const sectionRef = useRef<HTMLElement | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
   const prefersReduced = useReducedMotion();
 
   const { scrollYProgress } = useScroll({
@@ -84,6 +84,17 @@ export function RsvpAndGuestbook({
     }
   }, [initialGuestName]);
 
+  useEffect(() => {
+    const syncWishes = () => setWishes(weddingStorage.getWishes());
+    window.addEventListener('storage', syncWishes);
+    return () => {
+      window.removeEventListener('storage', syncWishes);
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleFillSampleWish = () => {
     setWishText(
       SAMPLE_WISH_TEMPLATES[templateIndex % SAMPLE_WISH_TEMPLATES.length]
@@ -95,56 +106,76 @@ export function RsvpAndGuestbook({
   const handleWishSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmittingWish) return;
-    if (!wishAuthor.trim() || !wishText.trim()) {
+
+    const cleanAuthor = wishAuthor.trim();
+    const cleanMessage = wishText.trim();
+    if (!cleanAuthor || !cleanMessage) {
       setWishError('Vui lòng điền tên và lời chúc gửi đến cặp đôi.');
       return;
     }
+
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+
     setWishError('');
     setWishSentNotice(null);
     setIsSubmittingWish(true);
 
-    const updated = weddingStorage.addWish(wishAuthor, wishText);
+    const updated = weddingStorage.addWish(cleanAuthor, cleanMessage);
     setWishes(updated);
     const savedWish = updated[0];
     if (savedWish) {
       setNewlyAddedWishId(savedWish.id);
     }
 
-    const activeWebhookUrl = resolveGuestbookWebhookUrl(webhookUrl);
-    if (savedWish && activeWebhookUrl) {
-      const result = await weddingStorage.sendWishToWebhook(activeWebhookUrl, {
-        authorName: savedWish.authorName,
-        message: savedWish.message,
-        createdAt: savedWish.createdAt,
-        guestInviteName: initialGuestName.trim(),
-        sourceUrl: typeof window !== 'undefined' ? window.location.href : '',
-      });
+    const activeWebhookUrl = weddingStorage.getActiveWebhookUrl(webhookUrl);
 
-      setIsSubmittingWish(false);
-      if (result.ok) {
+    try {
+      if (activeWebhookUrl) {
+        const result = await weddingStorage.submitGuestbookWishToSheet(
+          {
+            authorName: savedWish?.authorName || cleanAuthor,
+            message: savedWish?.message || cleanMessage,
+            createdAt: savedWish?.createdAt || new Date().toISOString(),
+            guestInviteName:
+              initialGuestName.trim() || 'Khách từ trang thiệp chính',
+            sourceUrl:
+              typeof window !== 'undefined' ? window.location.href : '',
+          },
+          activeWebhookUrl
+        );
+
+        if (result.ok) {
+          setWishText('');
+          setWishSentNotice({
+            tone: 'success',
+            text: 'Cảm ơn bạn đã gửi lời chúc phúc!',
+          });
+        } else {
+          setWishSentNotice({
+            tone: 'warning',
+            text: `Lời chúc đã hiển thị trên trang nhưng chưa gửi được lên Google Sheets: ${
+              result.errorMessage || 'Lỗi kết nối.'
+            }`,
+          });
+        }
+      } else {
         setWishText('');
         setWishSentNotice({
-          tone: 'success',
-          text: 'Cảm ơn bạn đã gửi lời chúc phúc!',
-        });
-      } else {
-        setWishSentNotice({
-          tone: 'warning',
-          text: `Lời chúc đã hiển thị trên trang nhưng chưa gửi được lên Google Sheets: ${
-            result.errorMessage || 'Lỗi kết nối.'
-          }`,
+          tone: 'local',
+          text: 'Đã lưu lời chúc trên thiết bị này (chưa cấu hình Webhook Google Sheets).',
         });
       }
-    } else {
+    } finally {
       setIsSubmittingWish(false);
-      setWishText('');
-      setWishSentNotice({
-        tone: 'local',
-        text: 'Đã lưu lời chúc trên thiết bị này (chưa cấu hình Webhook Google Sheets).',
-      });
     }
 
-    window.setTimeout(() => setWishSentNotice(null), 6500);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setWishSentNotice(null);
+      noticeTimerRef.current = null;
+    }, 6500);
   };
 
   return (
