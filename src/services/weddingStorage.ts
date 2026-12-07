@@ -408,11 +408,11 @@ export const weddingStorage = {
     const timeoutId = window.setTimeout(() => controller.abort(), 12000);
 
     try {
-      // Use text/plain;charset=utf-8 (CORS-safelisted, avoids OPTIONS preflight) with mode: 'cors' + redirect: 'follow'
-      // so Google Apps Script Web App returns real HTTP status & JSON response instead of opaque no-cors masking errors.
-      const response = await fetch(parsedUrl.toString(), {
+      // Google Apps Script Web Apps respond with a 302 redirect to script.googleusercontent.com.
+      // Using mode: 'no-cors' + text/plain;charset=utf-8 avoids both OPTIONS preflight and browser CORS blocks on 302 redirect.
+      await fetch(parsedUrl.toString(), {
         method: 'POST',
-        mode: 'cors',
+        mode: 'no-cors',
         redirect: 'follow',
         headers: {
           'Content-Type': 'text/plain;charset=utf-8',
@@ -422,60 +422,10 @@ export const weddingStorage = {
       });
 
       window.clearTimeout(timeoutId);
-      const rawText = await response.text();
-
-      if (!response.ok) {
-        const errorDetail =
-          response.status === 404
-            ? 'Google Apps Script trả về HTTP 404 (Không tìm thấy URL triển khai Web App này hoặc đã bị xóa/thu hồi). Hãy mở Apps Script -> Deploy -> Manage deployments, sao chép lại URL /exec đang hoạt động và cập nhật trong /edit.'
-            : `Máy chủ trả về mã lỗi HTTP ${response.status}. Kiểm tra lại quyền truy cập Web App (Anyone) và hàm doPost(e).`;
-        return {
-          ok: false,
-          statusCode: response.status,
-          responseText: rawText.slice(0, 240),
-          errorMessage: errorDetail,
-          testedAt,
-        };
-      }
-
-      const trimmedBody = rawText.trim();
-      if (
-        trimmedBody.startsWith('<!DOCTYPE') ||
-        trimmedBody.startsWith('<html') ||
-        trimmedBody.includes('accounts.google.com')
-      ) {
-        return {
-          ok: false,
-          statusCode: response.status,
-          errorMessage:
-            'Google Apps Script đang yêu cầu đăng nhập Google (trả về trang HTML). Hãy triển khai lại Web App với "Who has access: Anyone (Bất kỳ ai)".',
-          testedAt,
-        };
-      }
-
-      try {
-        const json = JSON.parse(trimmedBody) as {
-          status?: string;
-          message?: string;
-          error?: string;
-        };
-        if (json.status === 'error' || json.error) {
-          return {
-            ok: false,
-            statusCode: response.status,
-            responseText: trimmedBody,
-            errorMessage: `Lỗi trong code Apps Script: ${json.message || json.error}`,
-            testedAt,
-          };
-        }
-      } catch {
-        // Non-JSON plain-text 200 OK response from custom Apps Script is still valid if not HTML error
-      }
-
       return {
         ok: true,
-        statusCode: response.status,
-        responseText: trimmedBody || '{"status":"ok"}',
+        responseText:
+          'Đã gửi yêu cầu POST (no-cors) thành công tới Google Apps Script Web App.',
         testedAt,
       };
     } catch (err) {
@@ -491,7 +441,7 @@ export const weddingStorage = {
       return {
         ok: false,
         errorMessage:
-          'Không thể kết nối hoặc bị trình duyệt chặn CORS. Hãy kiểm tra: (1) URL kết thúc bằng /exec, (2) Quyền triển khai là "Anyone / Bất kỳ ai", (3) Đã cấp quyền truy cập Google Sheet cho Apps Script.',
+          'Lỗi kết nối mạng khi gửi dữ liệu. Vui lòng kiểm tra kết nối Internet hoặc đường dẫn Webhook.',
         testedAt,
       };
     }

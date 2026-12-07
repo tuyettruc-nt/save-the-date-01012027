@@ -125,7 +125,7 @@ export function RsvpAndGuestbook({
         setWishText('');
         setWishSentNotice({
           tone: 'success',
-          text: 'Đã gửi lời chúc và đồng bộ lên Google Sheets thành công.',
+          text: 'Cảm ơn bạn đã gửi lời chúc phúc!',
         });
       } else {
         setWishSentNotice({

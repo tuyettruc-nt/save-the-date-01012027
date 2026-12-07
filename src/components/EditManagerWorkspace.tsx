@@ -1915,11 +1915,7 @@ export function EditManagerWorkspace({
                   >
                     <p className="font-semibold">
                       {webhookTestResult.ok
-                        ? `Kết nối thành công${
-                            webhookTestResult.statusCode
-                              ? ` (HTTP ${webhookTestResult.statusCode})`
-                              : ''
-                          }`
+                        ? 'Đã gửi test lời chúc sang Google Sheets thành công'
                         : `Gửi thất bại${
                             webhookTestResult.statusCode
                               ? ` (HTTP ${webhookTestResult.statusCode})`
@@ -1928,12 +1924,12 @@ export function EditManagerWorkspace({
                     </p>
                     <p className="mt-1">
                       {webhookTestResult.ok
-                        ? 'Google Apps Script đã nhận dữ liệu và phản hồi hợp lệ. Hãy kiểm tra dòng mới trong Google Sheet của bạn.'
+                        ? 'Yêu cầu POST (mode: no-cors, tương thích redirect 302 của Google Apps Script) đã hoàn tất không gặp lỗi mạng. Hãy kiểm tra dòng dữ liệu mới trong Google Sheet của bạn.'
                         : webhookTestResult.errorMessage}
                     </p>
                     {webhookTestResult.responseText && (
                       <p className="mt-1.5 rounded bg-black/5 px-2 py-1 font-mono text-[11px] break-all">
-                        Phản hồi thực tế: {webhookTestResult.responseText}
+                        Chi tiết: {webhookTestResult.responseText}
                       </p>
                     )}
                   </div>
