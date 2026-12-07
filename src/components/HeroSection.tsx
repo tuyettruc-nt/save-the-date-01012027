@@ -8,6 +8,7 @@ import {
   useTransform,
 } from 'motion/react';
 import { WeddingConfigData } from '../config/weddingConfig';
+import { WEDDING_IMAGES } from '../config/weddingImages';
 import {
   EditorialDividerOrnament,
   GoldWaxSeal,
@@ -21,6 +22,7 @@ import { LUXURY_EASE } from './Reveal';
 interface HeroSectionProps {
   config: WeddingConfigData;
   guestName: string;
+  guestSalutation?: string;
   hasCustomGuest: boolean;
   isActive?: boolean;
 }
@@ -28,6 +30,7 @@ interface HeroSectionProps {
 export function HeroSection({
   config,
   guestName,
+  guestSalutation,
   hasCustomGuest,
   isActive = true,
 }: HeroSectionProps) {
@@ -84,9 +87,10 @@ export function HeroSection({
     pointerY.set(0);
   };
 
-  const leftPhotoUrl =
-    config.gallery[2]?.url || config.couple.heroPhotoUrl;
-  const rightPhotoUrl = config.couple.heroPhotoUrl;
+  const leftPhotoUrl = WEDDING_IMAGES.envelopePolaroids.left.url;
+  const leftPhotoAlt = WEDDING_IMAGES.envelopePolaroids.left.alt;
+  const rightPhotoUrl = WEDDING_IMAGES.envelopePolaroids.right.url;
+  const rightPhotoAlt = WEDDING_IMAGES.envelopePolaroids.right.alt;
 
   const showEntrance = isActive || prefersReduced;
 
@@ -151,10 +155,14 @@ export function HeroSection({
           <EditorialDividerOrnament className="mt-3" />
 
           {hasCustomGuest && (
-            <p className="mt-4 text-xs sm:text-sm tracking-wide text-[#7C3A42]">
-              Trân trọng kính mời{' '}
-              <span className="font-semibold text-[#5C0A14]">{guestName}</span>
-            </p>
+            <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#5C0A14]/22 bg-[#FFFDF9]/88 px-4 py-1.5 shadow-[0_4px_14px_rgba(92,10,20,0.05)]">
+              <span className="text-xs sm:text-sm text-[#7C3A42]">
+                {guestSalutation?.trim() || 'Trân trọng kính mời'}
+              </span>
+              <span className="font-serif text-sm sm:text-base font-semibold italic text-[#5C0A14]">
+                {guestName}
+              </span>
+            </div>
           )}
         </motion.div>
 
@@ -259,7 +267,7 @@ export function HeroSection({
                       {!leftImgError ? (
                         <img
                           src={leftPhotoUrl}
-                          alt={config.couple.bride.fullName}
+                          alt={leftPhotoAlt}
                           referrerPolicy="no-referrer"
                           onError={() => setLeftImgError(true)}
                           className="h-full w-full object-cover object-top"
@@ -331,7 +339,7 @@ export function HeroSection({
                       {!rightImgError ? (
                         <img
                           src={rightPhotoUrl}
-                          alt={config.couple.heroPhotoAlt}
+                          alt={rightPhotoAlt}
                           referrerPolicy="no-referrer"
                           onError={() => setRightImgError(true)}
                           className="h-full w-full object-cover object-center"

@@ -58,6 +58,7 @@ const SEED_GUESTS: GuestInviteEntry[] = [
   {
     id: 'guest-seed-1',
     name: 'Anh Minh',
+    salutation: 'Thân mời',
     groupNote: 'Bạn thân chú rể',
     maxGuests: 2,
     createdAt: '2026-11-20T08:00:00+07:00',
@@ -65,6 +66,7 @@ const SEED_GUESTS: GuestInviteEntry[] = [
   {
     id: 'guest-seed-2',
     name: 'Gia Đình Chị Lan',
+    salutation: 'Trân trọng kính mời',
     groupNote: 'Họ hàng nhà gái',
     maxGuests: 4,
     createdAt: '2026-11-21T10:30:00+07:00',
@@ -72,6 +74,7 @@ const SEED_GUESTS: GuestInviteEntry[] = [
   {
     id: 'guest-seed-3',
     name: 'Nhóm Bạn Đại Học',
+    salutation: 'Thân mời',
     groupNote: 'Bạn đại học',
     createdAt: '2026-11-22T15:00:00+07:00',
   },
@@ -148,6 +151,10 @@ export const weddingStorage = {
               : base.music.title,
           audioUrl: parsed.music?.audioUrl?.trim() || base.music.audioUrl,
         },
+        guestbookWebhookUrl:
+          typeof parsed.guestbookWebhookUrl === 'string'
+            ? parsed.guestbookWebhookUrl.trim()
+            : base.guestbookWebhookUrl,
       };
     } catch {
       return cloneDefaultConfig();
@@ -190,12 +197,19 @@ export const weddingStorage = {
     }
   },
 
-  buildGuestInviteUrl(guestName: string, maxGuests?: number): string {
+  buildGuestInviteUrl(
+    guestName: string,
+    maxGuests?: number,
+    salutation?: string
+  ): string {
     if (typeof window === 'undefined') return '';
     const url = new URL(window.location.origin);
     url.pathname = '/';
     url.hash = '';
     url.searchParams.set('guest', guestName.trim());
+    if (salutation && salutation.trim()) {
+      url.searchParams.set('salutation', salutation.trim());
+    }
     if (maxGuests && maxGuests > 0) {
       url.searchParams.set('limit', String(maxGuests));
     }
@@ -247,9 +261,9 @@ export const weddingStorage = {
   getWishes(): GuestbookWish[] {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.WISHES);
-      if (!raw) return SEED_WISHES;
+      if (raw === null) return SEED_WISHES;
       const parsed = JSON.parse(raw) as GuestbookWish[];
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : SEED_WISHES;
+      return Array.isArray(parsed) ? parsed : SEED_WISHES;
     } catch {
       return SEED_WISHES;
     }
@@ -270,5 +284,71 @@ export const weddingStorage = {
       // Ignore
     }
     return updated;
+  },
+
+  deleteWish(id: string): GuestbookWish[] {
+    const existing = this.getWishes();
+    const updated = existing.filter((item) => item.id !== id);
+    try {
+      localStorage.setItem(STORAGE_KEYS.WISHES, JSON.stringify(updated));
+    } catch {
+      // Ignore
+    }
+    return updated;
+  },
+
+  resetSeedWishes(): GuestbookWish[] {
+    try {
+      localStorage.setItem(STORAGE_KEYS.WISHES, JSON.stringify(SEED_WISHES));
+    } catch {
+      // Ignore
+    }
+    return SEED_WISHES;
+  },
+
+  async sendWishToWebhook(
+    webhookUrl: string,
+    payload: { authorName: string; message: string; createdAt: string }
+  ): Promise<boolean> {
+    const trimmed = webhookUrl.trim();
+    if (!trimmed) return false;
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(trimmed);
+      if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+
+    const d = new Date(payload.createdAt);
+    const createdAtFormatted = `${d.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    })} ${d.toLocaleDateString('vi-VN')}`;
+
+    try {
+      // Use text/plain + no-cors so Google Apps Script Web App accepts cross-origin POST without OPTIONS preflight rejection
+      await fetch(parsedUrl.toString(), {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify({
+          authorName: payload.authorName,
+          message: payload.message,
+          createdAt: payload.createdAt,
+          createdAtFormatted,
+        }),
+      });
+      return true;
+    } catch {
+      return false;
+    }
   },
 };

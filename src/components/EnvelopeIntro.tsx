@@ -8,6 +8,7 @@ import { LUXURY_EASE } from './Reveal';
 interface EnvelopeIntroProps {
   config: WeddingConfigData;
   guestName: string;
+  guestSalutation?: string;
   hasCustomGuest: boolean;
   isOpen: boolean;
   onOpen: () => void;
@@ -27,6 +28,7 @@ interface FloatingHeartItem {
 export function EnvelopeIntro({
   config,
   guestName,
+  guestSalutation,
   hasCustomGuest,
   isOpen,
   onOpen,
@@ -41,6 +43,10 @@ export function EnvelopeIntro({
   }, [isOpen]);
 
   const displayGuest = hasCustomGuest ? guestName.trim() : 'Quý khách';
+  const displaySalutation =
+    hasCustomGuest && guestSalutation?.trim()
+      ? guestSalutation.trim().toUpperCase()
+      : 'TRÂN TRỌNG KÍNH MỜI';
 
   const dottedDateText = useMemo(() => {
     if (config.shortDate) return config.shortDate;
@@ -167,7 +173,7 @@ export function EnvelopeIntro({
               {/* Top Section: "TRÂN TRỌNG KÍNH MỜI:" + Italic Underlined Guest Name */}
               <div className="flex w-full max-w-[340px] flex-col items-center">
                 <p className="font-serif text-[11px] sm:text-xs font-medium uppercase tracking-[0.22em] text-[#5C0A14]/85">
-                  TRÂN TRỌNG KÍNH MỜI:
+                  {displaySalutation}:
                 </p>
 
                 <div className="mt-2.5 w-full border-b border-[#5C0A14]/40 pb-1.5">

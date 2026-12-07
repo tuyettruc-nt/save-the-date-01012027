@@ -1,29 +1,35 @@
-import { ChangeEvent, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   ArrowLeft,
-  ArrowUp,
-  ArrowDown,
+  BookOpen,
   Check,
   Copy,
+  Download,
+  ExternalLink,
   Eye,
   FileText,
-  Image as ImageIcon,
+  Music,
+  Pause,
+  Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
+  Send,
   Trash2,
   Upload,
   Users,
 } from 'lucide-react';
 import {
-  GalleryPhoto,
+  DEFAULT_WEDDING_CONFIG,
   GuestInviteEntry,
   WeddingConfigData,
 } from '../config/weddingConfig';
-import { weddingStorage } from '../services/weddingStorage';
+import { GuestbookWish, weddingStorage } from '../services/weddingStorage';
 import { formatVietnameseLunarLine, parseDdMmYyyy } from '../utils/lunarCalendar';
 
-type ManagerTab = 'info' | 'media' | 'guests';
+type ManagerTab = 'info' | 'guests' | 'music' | 'guestbook';
 
 interface EditManagerWorkspaceProps {
   publishedConfig: WeddingConfigData;
@@ -31,8 +37,52 @@ interface EditManagerWorkspaceProps {
   onPublishConfig: (nextConfig: WeddingConfigData) => void;
   onResetDefaultConfig: () => WeddingConfigData;
   onUpdateGuestList: (nextGuests: GuestInviteEntry[]) => void;
-  onPreviewGuestInvitation: (guestName: string, limit?: number) => void;
+  onPreviewGuestInvitation: (
+    guestName: string,
+    limit?: number,
+    salutation?: string
+  ) => void;
   onExitToPublished: () => void;
+}
+
+const SALUTATION_PRESETS = ['Trân trọng kính mời', 'Thân mời', 'Kính mời'];
+
+const APPS_SCRIPT_SNIPPET = `function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(['STT', 'Tên người gửi', 'Lời chúc', 'Thời gian gửi']);
+  }
+  var data = JSON.parse(e.postData.contents);
+  var nextIndex = sheet.getLastRow();
+  sheet.appendRow([
+    nextIndex,
+    data.authorName || '',
+    data.message || '',
+    data.createdAtFormatted || data.createdAt || new Date().toLocaleString('vi-VN')
+  ]);
+  return ContentService
+    .createTextOutput(JSON.stringify({ status: 'ok' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+function formatFullDateTime(isoString: string): string {
+  try {
+    const d = new Date(isoString);
+    const time = d.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    const date = d.toLocaleDateString('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+    return `${time} ${date}`;
+  } catch {
+    return isoString;
+  }
 }
 
 export function EditManagerWorkspace({
@@ -48,13 +98,8 @@ export function EditManagerWorkspace({
   const [draft, setDraft] = useState<WeddingConfigData>(() =>
     JSON.parse(JSON.stringify(publishedConfig)) as WeddingConfigData
   );
-  const [publishNotice, setPublishNotice] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string>('');
   const [confirmReset, setConfirmReset] = useState(false);
-
-  // Media add state
-  const [newPhotoUrl, setNewPhotoUrl] = useState('');
-  const [newPhotoCaption, setNewPhotoCaption] = useState('');
-  const [newPhotoSubtitle, setNewPhotoSubtitle] = useState('');
 
   // Custom RSVP question add state
   const [newQuestionLabel, setNewQuestionLabel] = useState('');
@@ -62,16 +107,53 @@ export function EditManagerWorkspace({
 
   // Guest add / edit state
   const [newGuestName, setNewGuestName] = useState('');
+  const [newGuestSalutation, setNewGuestSalutation] = useState('Trân trọng kính mời');
   const [newGuestNote, setNewGuestNote] = useState('');
   const [newGuestLimit, setNewGuestLimit] = useState('');
   const [copiedGuestId, setCopiedGuestId] = useState<string | null>(null);
 
+  // Music preview state
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
+  const [musicError, setMusicError] = useState('');
+
+  // Guestbook wishes & Google Apps Script Webhook state
+  const [wishes, setWishes] = useState<GuestbookWish[]>(() =>
+    weddingStorage.getWishes()
+  );
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [webhookTesting, setWebhookTesting] = useState(false);
+  const [webhookTestResult, setWebhookTestResult] = useState('');
+
   const rsvpRecords = weddingStorage.getAllRsvps();
 
-  const handleSaveAndPublish = (stayInEditor = false) => {
+  const showToast = (msg: string) => {
+    setStatusMessage(msg);
+    window.setTimeout(() => {
+      setStatusMessage((curr) => (curr === msg ? '' : curr));
+    }, 2800);
+  };
+
+  // Stop music preview on unmount or when leaving music tab
+  useEffect(() => {
+    if (activeTab !== 'music' && previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      setIsPreviewPlaying(false);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleSaveAndPublish = (stayInEditor = false, customMsg?: string) => {
     onPublishConfig(draft);
-    setPublishNotice(true);
-    window.setTimeout(() => setPublishNotice(false), 2400);
+    showToast(customMsg || 'Đã lưu & xuất bản thành công');
     if (!stayInEditor) {
       onExitToPublished();
     }
@@ -86,96 +168,20 @@ export function EditManagerWorkspace({
     const resetData = onResetDefaultConfig();
     setDraft(JSON.parse(JSON.stringify(resetData)) as WeddingConfigData);
     setConfirmReset(false);
-  };
-
-  // File -> Base64 helper
-  const readFileAsDataUrl = (file: File, callback: (dataUrl: string) => void) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        callback(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // Hero Photo Upload
-  const handleHeroUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    readFileAsDataUrl(file, (dataUrl) => {
-      setDraft((prev) => ({
-        ...prev,
-        couple: { ...prev.couple, heroPhotoUrl: dataUrl },
-      }));
-    });
-    e.target.value = '';
-  };
-
-  // Gallery Actions
-  const handleAddPhotoByUrl = () => {
-    const trimmed = newPhotoUrl.trim();
-    if (!trimmed) return;
-    const item: GalleryPhoto = {
-      id: `photo-${Date.now()}`,
-      url: trimmed,
-      caption: newPhotoCaption.trim() || 'Khoảnh khắc Như Quỳnh & Quang Thịnh',
-      subtitle: newPhotoSubtitle.trim() || 'Album Cưới · 01.01.2027',
-      aspect: 'portrait',
-    };
-    setDraft((prev) => ({ ...prev, gallery: [...prev.gallery, item] }));
-    setNewPhotoUrl('');
-    setNewPhotoCaption('');
-    setNewPhotoSubtitle('');
-  };
-
-  const handleUploadGalleryFiles = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    Array.from(files).forEach((file) => {
-      readFileAsDataUrl(file, (dataUrl) => {
-        setDraft((prev) => ({
-          ...prev,
-          gallery: [
-            ...prev.gallery,
-            {
-              id: `upload-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              url: dataUrl,
-              caption: file.name.replace(/\.[^/.]+$/, '') || 'Ảnh cưới',
-              subtitle: 'Ảnh tải lên',
-              aspect: 'portrait',
-            },
-          ],
-        }));
-      });
-    });
-    e.target.value = '';
-  };
-
-  const handleMovePhoto = (index: number, direction: -1 | 1) => {
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= draft.gallery.length) return;
-    const next = [...draft.gallery];
-    const [moved] = next.splice(index, 1);
-    next.splice(targetIndex, 0, moved);
-    setDraft((prev) => ({ ...prev, gallery: next }));
-  };
-
-  const handleDeletePhoto = (id: string) => {
-    setDraft((prev) => ({
-      ...prev,
-      gallery: prev.gallery.filter((item) => item.id !== id),
-    }));
+    showToast('Đã khôi phục cấu hình mặc định');
   };
 
   // Guest Manager Actions
-  const handleAddGuest = () => {
+  const handleAddGuest = (e?: FormEvent) => {
+    e?.preventDefault();
     const name = newGuestName.trim();
     if (!name) return;
     const parsedLimit = newGuestLimit ? Number.parseInt(newGuestLimit, 10) : NaN;
+    const salutation = newGuestSalutation.trim();
     const entry: GuestInviteEntry = {
       id: `guest-${Date.now()}`,
       name,
+      salutation: salutation || undefined,
       groupNote: newGuestNote.trim() || undefined,
       maxGuests:
         Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : undefined,
@@ -185,6 +191,7 @@ export function EditManagerWorkspace({
     setNewGuestName('');
     setNewGuestNote('');
     setNewGuestLimit('');
+    showToast(`Đã tạo link mời cho "${name}"`);
   };
 
   const handleUpdateGuestItem = (
@@ -198,10 +205,15 @@ export function EditManagerWorkspace({
 
   const handleDeleteGuest = (id: string) => {
     onUpdateGuestList(guestList.filter((item) => item.id !== id));
+    showToast('Đã xóa khách mời khỏi danh sách');
   };
 
   const handleCopyInviteLink = async (guest: GuestInviteEntry) => {
-    const url = weddingStorage.buildGuestInviteUrl(guest.name, guest.maxGuests);
+    const url = weddingStorage.buildGuestInviteUrl(
+      guest.name,
+      guest.maxGuests,
+      guest.salutation
+    );
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -214,6 +226,147 @@ export function EditManagerWorkspace({
     }
     setCopiedGuestId(guest.id);
     window.setTimeout(() => setCopiedGuestId(null), 2000);
+  };
+
+  // Music Actions
+  const handleToggleMusicPreview = async () => {
+    setMusicError('');
+    const url = draft.music.audioUrl.trim();
+    if (!url) {
+      setMusicError('Vui lòng nhập URL nhạc nền hoặc tải lên file nhạc trước khi nghe thử.');
+      return;
+    }
+
+    if (isPreviewPlaying && previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      setIsPreviewPlaying(false);
+      return;
+    }
+
+    try {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+      }
+      const audio = new Audio(url);
+      audio.volume = 0.6;
+      audio.onended = () => setIsPreviewPlaying(false);
+      audio.onerror = () => {
+        setIsPreviewPlaying(false);
+        setMusicError(
+          'Không thể phát file nhạc từ đường dẫn này. Hãy kiểm tra lại URL (.mp3/.m4a/.wav) hoặc quyền truy cập.'
+        );
+      };
+      previewAudioRef.current = audio;
+      await audio.play();
+      setIsPreviewPlaying(true);
+    } catch {
+      setIsPreviewPlaying(false);
+      setMusicError(
+        'Trình duyệt không phát được liên kết âm thanh này. Hãy thử URL trực tiếp đến file .mp3.'
+      );
+    }
+  };
+
+  const handleMusicFileUpload = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMusicError('');
+
+    if (file.size > 4.2 * 1024 * 1024) {
+      setMusicError(
+        'File nhạc lớn hơn 4MB có thể vượt giới hạn lưu trữ trình duyệt. Khuyên dùng URL nhạc trực tiếp nếu lưu không thành công.'
+      );
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+        const updatedDraft: WeddingConfigData = {
+          ...draft,
+          music: {
+            title: draft.music.title.trim() || cleanTitle,
+            audioUrl: reader.result,
+          },
+        };
+        setDraft(updatedDraft);
+        onPublishConfig(updatedDraft);
+        showToast('Đã tải & cập nhật nhạc nền');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Guestbook Actions
+  const handleDeleteWish = (id: string) => {
+    const updated = weddingStorage.deleteWish(id);
+    setWishes(updated);
+    showToast('Đã xóa lời chúc');
+  };
+
+  const handleExportWishesExcel = () => {
+    if (wishes.length === 0) {
+      showToast('Chưa có lời chúc nào để xuất Excel');
+      return;
+    }
+
+    const rows = wishes.map((wish, idx) => ({
+      STT: idx + 1,
+      'Tên người gửi': wish.authorName,
+      'Lời chúc': wish.message,
+      'Thời gian gửi': formatFullDateTime(wish.createdAt),
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 6 },
+      { wch: 26 },
+      { wch: 56 },
+      { wch: 22 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Sổ Lưu Bút');
+    XLSX.writeFile(workbook, 'so-luu-but-nhu-quynh-quang-thinh.xlsx');
+    showToast('Đã tải xuống file Excel (.xlsx)');
+  };
+
+  const handleTestWebhook = async () => {
+    const url = draft.guestbookWebhookUrl.trim();
+    if (!url) {
+      setWebhookTestResult('Vui lòng nhập Google Apps Script Webhook URL trước.');
+      return;
+    }
+    setWebhookTesting(true);
+    setWebhookTestResult('');
+    onPublishConfig(draft);
+    const ok = await weddingStorage.sendWishToWebhook(url, {
+      authorName: 'Kiểm tra kết nối (Test)',
+      message: 'Tin nhắn thử nghiệm từ trang quản lý thiệp cưới Như Quỳnh & Quang Thịnh.',
+      createdAt: new Date().toISOString(),
+    });
+    setWebhookTesting(false);
+    setWebhookTestResult(
+      ok
+        ? 'Đã gửi dữ liệu thử nghiệm sang Webhook. Vui lòng kiểm tra Google Sheet của bạn!'
+        : 'URL Webhook không hợp lệ hoặc không thể gửi yêu cầu.'
+    );
+  };
+
+  const handleCopyAppsScript = async () => {
+    try {
+      await navigator.clipboard.writeText(APPS_SCRIPT_SNIPPET);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = APPS_SCRIPT_SNIPPET;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedScript(true);
+    window.setTimeout(() => setCopiedScript(false), 2000);
   };
 
   const inputClass =
@@ -242,16 +395,19 @@ export function EditManagerWorkspace({
                 Quản Lý &amp; Chỉnh Sửa Thiệp
               </h1>
               <p className="text-xs text-[#7C3A42]">
-                Chỉnh sửa nội dung, ảnh cưới, mã QR và tạo link mời cá nhân hóa
+                Quản lý thông tin, link mời cá nhân hóa, nhạc nền &amp; sổ lưu bút
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {publishNotice && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#5C0A14]">
-                <Check className="h-4 w-4" />
-                Đã xuất bản
+            {statusMessage && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#5C0A14]/20 bg-[#FFFDF9] px-3 py-1 text-xs font-medium text-[#5C0A14]"
+              >
+                <Check className="h-3.5 w-3.5 text-[#5C0A14]" />
+                <span>{statusMessage}</span>
               </span>
             )}
 
@@ -262,17 +418,26 @@ export function EditManagerWorkspace({
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>
-                {confirmReset ? 'Bấm lại để xác nhận khôi phục' : 'Khôi phục mặc định'}
+                {confirmReset ? 'Bấm lại để xác nhận' : 'Khôi phục mặc định'}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => handleSaveAndPublish(false)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#5C0A14] px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
+              onClick={() => handleSaveAndPublish(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/35 bg-[#FFFDF9] px-4 py-2 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14] hover:bg-[#FAF6F0]"
             >
               <Save className="h-3.5 w-3.5" />
-              <span>Xuất Bản Thông Tin</span>
+              <span>Lưu Thay Đổi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSaveAndPublish(false)}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#5C0A14] px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Lưu &amp; Xem Thiệp</span>
             </button>
           </div>
         </div>
@@ -286,8 +451,13 @@ export function EditManagerWorkspace({
           >
             {[
               { id: 'info', label: 'Thông Tin Thiệp', icon: FileText },
-              { id: 'media', label: 'Hình Ảnh & Thư Viện', icon: ImageIcon },
               { id: 'guests', label: 'Khách Mời & Link Mời', icon: Users },
+              { id: 'music', label: 'Nhạc Nền', icon: Music },
+              {
+                id: 'guestbook',
+                label: `Sổ Lưu Bút & Excel (${wishes.length})`,
+                icon: BookOpen,
+              },
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -359,75 +529,6 @@ export function EditManagerWorkspace({
               </div>
 
               <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-                {/* Groom */}
-                <div className="rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
-                    Chú Rể (Nhà Trai)
-                  </p>
-                  <div>
-                    <label className={labelClass}>Họ và tên đầy đủ</label>
-                    <input
-                      type="text"
-                      value={draft.couple.groom.fullName}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          couple: {
-                            ...draft.couple,
-                            groom: {
-                              ...draft.couple.groom,
-                              fullName: e.target.value,
-                            },
-                          },
-                        })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className={labelClass}>Tên ngắn</label>
-                      <input
-                        type="text"
-                        value={draft.couple.groom.shortName}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            couple: {
-                              ...draft.couple,
-                              groom: {
-                                ...draft.couple.groom,
-                                shortName: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Danh xưng</label>
-                      <input
-                        type="text"
-                        value={draft.couple.groom.title}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            couple: {
-                              ...draft.couple,
-                              groom: {
-                                ...draft.couple.groom,
-                                title: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-                </div>
-
                 {/* Bride */}
                 <div className="rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
@@ -496,6 +597,75 @@ export function EditManagerWorkspace({
                     </div>
                   </div>
                 </div>
+
+                {/* Groom */}
+                <div className="rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
+                    Chú Rể (Nhà Trai)
+                  </p>
+                  <div>
+                    <label className={labelClass}>Họ và tên đầy đủ</label>
+                    <input
+                      type="text"
+                      value={draft.couple.groom.fullName}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          couple: {
+                            ...draft.couple,
+                            groom: {
+                              ...draft.couple.groom,
+                              fullName: e.target.value,
+                            },
+                          },
+                        })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelClass}>Tên ngắn</label>
+                      <input
+                        type="text"
+                        value={draft.couple.groom.shortName}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            couple: {
+                              ...draft.couple,
+                              groom: {
+                                ...draft.couple.groom,
+                                shortName: e.target.value,
+                              },
+                            },
+                          })
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Danh xưng</label>
+                      <input
+                        type="text"
+                        value={draft.couple.groom.title}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            couple: {
+                              ...draft.couple,
+                              groom: {
+                                ...draft.couple.groom,
+                                title: e.target.value,
+                              },
+                            },
+                          })
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -542,75 +712,6 @@ export function EditManagerWorkspace({
               </div>
 
               <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-2">
-                {/* Groom Parents */}
-                <div className="rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
-                    Gia Đình Nhà Trai
-                  </p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className={labelClass}>Ông</label>
-                      <input
-                        type="text"
-                        value={draft.families.groomSide.father}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            families: {
-                              ...draft.families,
-                              groomSide: {
-                                ...draft.families.groomSide,
-                                father: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Bà</label>
-                      <input
-                        type="text"
-                        value={draft.families.groomSide.mother}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            families: {
-                              ...draft.families,
-                              groomSide: {
-                                ...draft.families.groomSide,
-                                mother: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelClass}>Địa chỉ nhà trai</label>
-                    <input
-                      type="text"
-                      value={draft.families.groomSide.address}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          families: {
-                            ...draft.families,
-                            groomSide: {
-                              ...draft.families.groomSide,
-                              address: e.target.value,
-                            },
-                          },
-                        })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-
                 {/* Bride Parents */}
                 <div className="rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
@@ -679,13 +780,82 @@ export function EditManagerWorkspace({
                     />
                   </div>
                 </div>
+
+                {/* Groom Parents */}
+                <div className="rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5C0A14]">
+                    Gia Đình Nhà Trai
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelClass}>Ông</label>
+                      <input
+                        type="text"
+                        value={draft.families.groomSide.father}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            families: {
+                              ...draft.families,
+                              groomSide: {
+                                ...draft.families.groomSide,
+                                father: e.target.value,
+                              },
+                            },
+                          })
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Bà</label>
+                      <input
+                        type="text"
+                        value={draft.families.groomSide.mother}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            families: {
+                              ...draft.families,
+                              groomSide: {
+                                ...draft.families.groomSide,
+                                mother: e.target.value,
+                              },
+                            },
+                          })
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Địa chỉ nhà trai</label>
+                    <input
+                      type="text"
+                      value={draft.families.groomSide.address}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          families: {
+                            ...draft.families,
+                            groomSide: {
+                              ...draft.families.groomSide,
+                              address: e.target.value,
+                            },
+                          },
+                        })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
               </div>
             </section>
 
             {/* Schedule & Venue */}
             <section className={cardClass}>
               <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
-                Thời Gian, Địa Điểm &amp; Cấu Hình Khác
+                Thời Gian, Địa Điểm &amp; Lời Cảm Ơn
               </h2>
 
               <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -953,49 +1123,16 @@ export function EditManagerWorkspace({
                     className={inputClass}
                   />
                 </div>
-              </div>
-
-              {/* Thank you & Music */}
-              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label className={labelClass}>Lời cảm ơn cuối thiệp</label>
-                  <input
-                    type="text"
+                  <label className={labelClass}>
+                    Lời nhắn trong khung Gửi Trao Thành Ý (cuối thiệp)
+                  </label>
+                  <textarea
+                    rows={3}
                     value={draft.thankYouMessage}
                     onChange={(e) =>
                       setDraft({ ...draft, thankYouMessage: e.target.value })
                     }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Tên bài hát nhạc nền</label>
-                  <input
-                    type="text"
-                    value={draft.music.title}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        music: { ...draft.music, title: e.target.value },
-                      })
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>
-                    URL nhạc nền (.mp3, bỏ trống để dùng piano mặc định)
-                  </label>
-                  <input
-                    type="url"
-                    value={draft.music.audioUrl}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        music: { ...draft.music, audioUrl: e.target.value },
-                      })
-                    }
-                    placeholder="https://.../le-duong.mp3"
                     className={inputClass}
                   />
                 </div>
@@ -1154,338 +1291,116 @@ export function EditManagerWorkspace({
           </div>
         )}
 
-        {/* TAB 2: HÌNH ẢNH & THƯ VIỆN */}
-        {activeTab === 'media' && (
-          <div className="space-y-6">
-            {/* Hero Cover Photo */}
-            <section className={cardClass}>
-              <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
-                Ảnh Bìa Đầu Thiệp (Hero Photo)
-              </h2>
-              <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-12 items-start">
-                <div className="md:col-span-4">
-                  <div className="aspect-[3/4] w-full max-w-[240px] overflow-hidden rounded-lg border border-[#5C0A14]/22 bg-[#EDE4D5]">
-                    <img
-                      src={draft.couple.heroPhotoUrl}
-                      alt="Xem trước ảnh bìa"
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                </div>
-
-                <div className="md:col-span-8 space-y-4">
-                  <div>
-                    <label className={labelClass}>URL ảnh bìa</label>
-                    <input
-                      type="url"
-                      value={draft.couple.heroPhotoUrl}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          couple: {
-                            ...draft.couple,
-                            heroPhotoUrl: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="https://..."
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-4 py-2 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]">
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>Tải ảnh từ thiết bị (Preview / Base64)</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleHeroUpload}
-                        className="sr-only"
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* Gallery Photos */}
-            <section className={cardClass}>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
-                    Thư Viện Ảnh ({draft.gallery.length} ảnh)
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[#7C3A42]">
-                    Thêm, xóa hoặc sắp xếp thứ tự ảnh hiển thị trên bản thiệp xuất bản.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleSaveAndPublish(false)}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#5C0A14] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  <span>Xuất Bản Thông Tin</span>
-                </button>
-              </div>
-
-              {/* Add new photo */}
-              <div className="mt-5 rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#5C0A14]">
-                  Thêm ảnh mới vào thư viện
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                  <input
-                    type="url"
-                    value={newPhotoUrl}
-                    onChange={(e) => setNewPhotoUrl(e.target.value)}
-                    placeholder="URL ảnh (https://...)"
-                    className="sm:col-span-5 rounded-md border border-[#5C0A14]/22 bg-[#FFFDF9] px-3 py-2 text-xs text-[#5C0A14] focus:outline-none"
-                  />
-                  <input
-                    type="text"
-                    value={newPhotoCaption}
-                    onChange={(e) => setNewPhotoCaption(e.target.value)}
-                    placeholder="Tiêu đề ảnh"
-                    className="sm:col-span-3 rounded-md border border-[#5C0A14]/22 bg-[#FFFDF9] px-3 py-2 text-xs text-[#5C0A14] focus:outline-none"
-                  />
-                  <input
-                    type="text"
-                    value={newPhotoSubtitle}
-                    onChange={(e) => setNewPhotoSubtitle(e.target.value)}
-                    placeholder="Mô tả ngắn"
-                    className="sm:col-span-2 rounded-md border border-[#5C0A14]/22 bg-[#FFFDF9] px-3 py-2 text-xs text-[#5C0A14] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddPhotoByUrl}
-                    className="sm:col-span-2 inline-flex cursor-pointer items-center justify-center gap-1 rounded-md bg-[#5C0A14] px-3 py-2 text-xs font-semibold text-[#FAF6F0] hover:bg-[#6B0F1A]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Thêm</span>
-                  </button>
-                </div>
-
-                <div>
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-3.5 py-2 text-xs font-medium text-[#5C0A14] hover:border-[#5C0A14]">
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Hoặc chọn nhiều ảnh từ máy để thêm nhanh</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={handleUploadGalleryFiles}
-                      className="sr-only"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Photo List with Reorder & Edit */}
-              <div className="mt-6 space-y-3">
-                {draft.gallery.map((photo, index) => (
-                  <div
-                    key={photo.id}
-                    className="flex flex-col gap-4 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="h-24 w-20 shrink-0 overflow-hidden rounded border border-[#5C0A14]/18 bg-[#EDE4D5]">
-                      <img
-                        src={photo.url}
-                        alt={photo.caption}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-
-                    <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <input
-                        type="text"
-                        value={photo.caption}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            gallery: draft.gallery.map((p) =>
-                              p.id === photo.id
-                                ? { ...p, caption: e.target.value }
-                                : p
-                            ),
-                          })
-                        }
-                        placeholder="Tiêu đề ảnh"
-                        className="rounded border border-[#5C0A14]/20 bg-[#FAF6F0] px-3 py-1.5 text-xs text-[#5C0A14] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={photo.subtitle || ''}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            gallery: draft.gallery.map((p) =>
-                              p.id === photo.id
-                                ? { ...p, subtitle: e.target.value }
-                                : p
-                            ),
-                          })
-                        }
-                        placeholder="Mô tả ngắn"
-                        className="rounded border border-[#5C0A14]/20 bg-[#FAF6F0] px-3 py-1.5 text-xs text-[#5C0A14] focus:outline-none"
-                      />
-                      <input
-                        type="url"
-                        value={photo.url}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            gallery: draft.gallery.map((p) =>
-                              p.id === photo.id
-                                ? { ...p, url: e.target.value }
-                                : p
-                            ),
-                          })
-                        }
-                        placeholder="URL ảnh"
-                        className="rounded border border-[#5C0A14]/20 bg-[#FAF6F0] px-3 py-1.5 text-xs text-[#5C0A14] focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={index === 0}
-                        onClick={() => handleMovePhoto(index, -1)}
-                        aria-label="Đưa lên trước"
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-[#5C0A14]/20 text-[#5C0A14] disabled:opacity-35 hover:bg-[#F5EFE6]"
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={index === draft.gallery.length - 1}
-                        onClick={() => handleMovePhoto(index, 1)}
-                        aria-label="Đưa xuống sau"
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-[#5C0A14]/20 text-[#5C0A14] disabled:opacity-35 hover:bg-[#F5EFE6]"
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={draft.gallery.length <= 1}
-                        onClick={() => handleDeletePhoto(photo.id)}
-                        aria-label={`Xoá ${photo.caption}`}
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-[#5C0A14]/20 text-[#6B0F1A] disabled:opacity-35 hover:bg-[#5C0A14] hover:text-[#FAF6F0]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 3: KHÁCH MỜI & LINK CÁ NHÂN HÓA */}
+        {/* TAB 2: KHÁCH MỜI & LINK CÁ NHÂN HÓA */}
         {activeTab === 'guests' && (
           <div className="space-y-6">
             <section className={cardClass}>
               <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
-                Quản Lý Khách Mời &amp; Tạo Link Mời Riêng
+                Quản Lý Khách Mời &amp; Tự Tạo Link Mời Riêng
               </h2>
               <p className="mt-1 text-xs text-[#7C3A42]">
-                Mỗi khách mời sẽ có đường dẫn riêng dạng <code className="rounded bg-[#F5EFE6] px-1.5 py-0.5 text-[#5C0A14]">?guest=Ten+Khach</code> để hiển thị trang trọng lời chào &ldquo;Thân mời [Tên khách]&rdquo; trên phong bì và tự động điền tên vào RSVP.
+                Nhập tên khách mời (kèm lời xưng hô hoặc ghi chú nếu muốn). Hệ thống tự động lưu và sinh đường dẫn cá nhân hóa dạng{' '}
+                <code className="rounded bg-[#F5EFE6] px-1.5 py-0.5 text-[#5C0A14]">
+                  ?guest=Ten+Khach
+                </code>{' '}
+                để gửi trực tiếp cho từng người.
               </p>
 
               {/* Add Guest Form */}
-              <div className="mt-5 rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4">
+              <form
+                onSubmit={handleAddGuest}
+                className="mt-5 rounded-lg border border-[#5C0A14]/15 bg-[#F5EFE6] p-4 space-y-3"
+              >
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                  <div className="sm:col-span-5">
-                    <label className={labelClass}>Tên khách mời</label>
+                  <div className="sm:col-span-4">
+                    <label className={labelClass}>Tên khách mời *</label>
                     <input
                       type="text"
                       value={newGuestName}
                       onChange={(e) => setNewGuestName(e.target.value)}
                       placeholder="Ví dụ: Anh Minh / Gia đình Chị Lan"
+                      required
                       className={inputClass}
                     />
                   </div>
-                  <div className="sm:col-span-4">
+
+                  <div className="sm:col-span-3">
+                    <label className={labelClass}>Lời xưng hô (tùy chọn)</label>
+                    <input
+                      type="text"
+                      value={newGuestSalutation}
+                      onChange={(e) => setNewGuestSalutation(e.target.value)}
+                      placeholder="Trân trọng kính mời / Thân mời"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3">
                     <label className={labelClass}>Nhóm / Ghi chú</label>
                     <input
                       type="text"
                       value={newGuestNote}
                       onChange={(e) => setNewGuestNote(e.target.value)}
-                      placeholder="Ví dụ: Bạn đại học, Đồng nghiệp..."
+                      placeholder="Bạn đại học, Đồng nghiệp..."
                       className={inputClass}
                     />
                   </div>
-                  <div className="sm:col-span-3 flex items-end gap-2">
-                    <div className="w-24">
-                      <label className={labelClass}>Giới hạn</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={10}
-                        value={newGuestLimit}
-                        onChange={(e) => setNewGuestLimit(e.target.value)}
-                        placeholder="Tuỳ"
-                        className={inputClass}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleAddGuest}
-                      className="flex-1 cursor-pointer rounded-md bg-[#5C0A14] px-4 py-2.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#6B0F1A] whitespace-nowrap"
-                    >
-                      + Thêm Khách
-                    </button>
+
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Số khách</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={newGuestLimit}
+                      onChange={(e) => setNewGuestLimit(e.target.value)}
+                      placeholder="Tuỳ"
+                      className={inputClass}
+                    />
                   </div>
                 </div>
-              </div>
 
-              {/* Guest RSVP Summary */}
-              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7C3A42]">
-                    Tổng Khách Trong Danh Sách
-                  </p>
-                  <p className="mt-1 font-serif text-2xl font-semibold text-[#5C0A14] tabular-nums">
-                    {guestList.length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7C3A42]">
-                    Đã Xác Nhận Tham Dự
-                  </p>
-                  <p className="mt-1 font-serif text-2xl font-semibold text-[#5C0A14] tabular-nums">
-                    {rsvpRecords.filter((r) => r.status === 'attending').length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7C3A42]">
-                    Tổng Số Người Dự Kiến
-                  </p>
-                  <p className="mt-1 font-serif text-2xl font-semibold text-[#5C0A14] tabular-nums">
-                    {rsvpRecords
-                      .filter((r) => r.status !== 'declined')
-                      .reduce((sum, r) => sum + (r.guestCount || 0), 0)}
-                  </p>
-                </div>
-              </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-[#7C3A42]">Gợi ý xưng hô:</span>
+                    {SALUTATION_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setNewGuestSalutation(preset)}
+                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                          newGuestSalutation === preset
+                            ? 'border-[#5C0A14] bg-[#5C0A14] text-[#FAF6F0]'
+                            : 'border-[#5C0A14]/25 bg-[#FFFDF9] text-[#5C0A14] hover:border-[#5C0A14]'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Guest Table / Cards */}
+                  <button
+                    type="submit"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-4 py-2 text-xs font-semibold text-[#FAF6F0] hover:bg-[#6B0F1A] whitespace-nowrap"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Thêm &amp; Tạo Link Mời</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Guest List */}
               <div className="mt-6 space-y-3">
                 {guestList.length === 0 ? (
                   <p className="py-6 text-center text-sm text-[#7C3A42]">
-                    Chưa có khách mời trong danh sách. Hãy thêm khách mời ở trên.
+                    Chưa có khách mời trong danh sách. Hãy nhập tên khách mời ở trên để tạo link riêng.
                   </p>
                 ) : (
                   guestList.map((guest) => {
                     const inviteUrl = weddingStorage.buildGuestInviteUrl(
                       guest.name,
-                      guest.maxGuests
+                      guest.maxGuests,
+                      guest.salutation
                     );
                     const isCopied = copiedGuestId === guest.id;
                     const matchedRsvp = rsvpRecords.find(
@@ -1504,10 +1419,13 @@ export function EditManagerWorkspace({
                     return (
                       <div
                         key={guest.id}
-                        className="flex flex-col justify-between gap-4 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-4 lg:flex-row lg:items-center"
+                        className="flex flex-col justify-between gap-4 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-4"
                       >
-                        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-12 sm:items-center">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-center">
                           <div className="sm:col-span-3">
+                            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#7C3A42] sm:hidden">
+                              Tên khách
+                            </label>
                             <input
                               type="text"
                               value={guest.name}
@@ -1524,6 +1442,21 @@ export function EditManagerWorkspace({
                           <div className="sm:col-span-3">
                             <input
                               type="text"
+                              value={guest.salutation || ''}
+                              onChange={(e) =>
+                                handleUpdateGuestItem(guest.id, {
+                                  salutation: e.target.value,
+                                })
+                              }
+                              placeholder="Lời xưng hô..."
+                              aria-label="Lời xưng hô"
+                              className="w-full rounded border border-[#5C0A14]/15 bg-[#FAF6F0] px-3 py-1.5 text-xs text-[#5C0A14] focus:border-[#5C0A14] focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <input
+                              type="text"
                               value={guest.groupNote || ''}
                               onChange={(e) =>
                                 handleUpdateGuestItem(guest.id, {
@@ -1531,71 +1464,80 @@ export function EditManagerWorkspace({
                                 })
                               }
                               placeholder="Ghi chú nhóm..."
+                              aria-label="Ghi chú nhóm"
                               className="w-full rounded border border-[#5C0A14]/15 bg-[#FAF6F0] px-3 py-1.5 text-xs text-[#7C3A42] focus:border-[#5C0A14] focus:outline-none"
                             />
                           </div>
 
-                          <div className="sm:col-span-2 text-xs font-medium text-[#5C0A14]">
-                            <span
-                              className={
-                                matchedRsvp
-                                  ? 'text-[#5C0A14] font-semibold'
-                                  : 'text-[#7C3A42]/80'
-                              }
-                            >
-                              {rsvpStatusText}
-                            </span>
-                          </div>
-
                           <div className="sm:col-span-4">
-                            <p className="truncate rounded border border-[#5C0A14]/12 bg-[#F5EFE6] px-2.5 py-1.5 text-[11px] text-[#5C0A14]/80">
-                              {inviteUrl}
-                            </p>
+                            <div className="flex items-center gap-2">
+                              <p
+                                title={inviteUrl}
+                                className="flex-1 truncate rounded border border-[#5C0A14]/12 bg-[#F5EFE6] px-2.5 py-1.5 text-[11px] text-[#5C0A14]/85"
+                              >
+                                {inviteUrl}
+                              </p>
+                              <span className="hidden xl:inline-block shrink-0 text-[11px] text-[#7C3A42]">
+                                {rsvpStatusText}
+                              </span>
+                            </div>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyInviteLink(guest)}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FAF6F0] px-3 py-2 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]"
-                          >
-                            {isCopied ? (
-                              <>
-                                <Check className="h-3.5 w-3.5" />
-                                <span>Đã sao chép</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                <span>Sao chép link</span>
-                              </>
-                            )}
-                          </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#5C0A14]/10 pt-3">
+                          <span className="text-[11px] text-[#7C3A42]">
+                            Xưng hô:{' '}
+                            <strong className="font-medium text-[#5C0A14]">
+                              {guest.salutation?.trim() || 'Trân trọng kính mời'}{' '}
+                              {guest.name}
+                            </strong>
+                          </span>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onPublishConfig(draft);
-                              onPreviewGuestInvitation(
-                                guest.name,
-                                guest.maxGuests
-                              );
-                            }}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-3.5 py-2 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            <span>Xem trước thiệp</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyInviteLink(guest)}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FAF6F0] px-3 py-1.5 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Đã sao chép</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  <span>Sao chép link</span>
+                                </>
+                              )}
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteGuest(guest.id)}
-                            aria-label={`Xoá khách ${guest.name}`}
-                            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md border border-[#5C0A14]/20 text-[#7C3A42] hover:bg-[#5C0A14] hover:text-[#FAF6F0]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onPublishConfig(draft);
+                                onPreviewGuestInvitation(
+                                  guest.name,
+                                  guest.maxGuests,
+                                  guest.salutation
+                                );
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-3.5 py-1.5 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Mở xem thử</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteGuest(guest.id)}
+                              aria-label={`Xoá khách ${guest.name}`}
+                              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-[#5C0A14]/20 px-2.5 text-xs text-[#7C3A42] hover:bg-[#5C0A14] hover:text-[#FAF6F0]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Xóa</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1603,42 +1545,372 @@ export function EditManagerWorkspace({
                 )}
               </div>
             </section>
+          </div>
+        )}
 
-            {/* RSVP Submissions Summary */}
+        {/* TAB 3: NHẠC NỀN */}
+        {activeTab === 'music' && (
+          <div className="space-y-6">
             <section className={cardClass}>
-              <h3 className="font-serif text-2xl font-semibold text-[#5C0A14]">
-                Danh Sách Phản Hồi RSVP ({rsvpRecords.length})
-              </h3>
-              {rsvpRecords.length === 0 ? (
-                <p className="mt-3 text-xs text-[#7C3A42]">
-                  Chưa có phản hồi RSVP nào được lưu trên trình duyệt này.
+              <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
+                Cài Đặt Nhạc Nền Thiệp Cưới
+              </h2>
+              <p className="mt-1 text-xs text-[#7C3A42]">
+                Dán đường dẫn file nhạc (.mp3, .m4a, .wav) hoặc tải file nhạc từ thiết bị lên. Bạn có thể nghe thử trực tiếp và lưu để cập nhật ngay cho nút phát nhạc trên thiệp.
+              </p>
+
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Tên bài hát hiển thị</label>
+                  <input
+                    type="text"
+                    value={draft.music.title}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        music: { ...draft.music, title: e.target.value },
+                      })
+                    }
+                    placeholder="Ví dụ: Chỉ Cần Có Nhau"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>
+                    URL file nhạc nền (.mp3 / .m4a / đường dẫn nội bộ)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.music.audioUrl}
+                    onChange={(e) => {
+                      setMusicError('');
+                      setDraft({
+                        ...draft,
+                        music: { ...draft.music, audioUrl: e.target.value },
+                      });
+                    }}
+                    placeholder="https://.../wedding-song.mp3"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              {musicError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-md border border-[#6B0F1A]/30 bg-[#FFFDF9] px-3.5 py-2 text-xs text-[#6B0F1A]"
+                >
+                  {musicError}
                 </p>
+              )}
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleMusicPreview()}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#5C0A14]/35 bg-[#FFFDF9] px-4 py-2 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14] hover:bg-[#F5EFE6]"
+                >
+                  {isPreviewPlaying ? (
+                    <>
+                      <Pause className="h-3.5 w-3.5 fill-current" />
+                      <span>Dừng nghe thử</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>Nghe thử trực tiếp</span>
+                    </>
+                  )}
+                </button>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-4 py-2 text-xs font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Chọn file nhạc từ máy</span>
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    onChange={handleMusicFileUpload}
+                    className="sr-only"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (previewAudioRef.current) {
+                      previewAudioRef.current.pause();
+                      setIsPreviewPlaying(false);
+                    }
+                    setMusicError('');
+                    const nextDraft = {
+                      ...draft,
+                      music: { ...DEFAULT_WEDDING_CONFIG.music },
+                    };
+                    setDraft(nextDraft);
+                    onPublishConfig(nextDraft);
+                    showToast('Đã khôi phục bài hát mặc định');
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/20 bg-transparent px-3.5 py-2 text-xs font-medium text-[#7C3A42] hover:border-[#5C0A14]/45 hover:text-[#5C0A14]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Khôi phục mặc định</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleSaveAndPublish(
+                      true,
+                      'Đã lưu & cập nhật nhạc nền cho thiệp'
+                    )
+                  }
+                  className="ml-auto inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#5C0A14] px-5 py-2 text-xs font-semibold text-[#FAF6F0] hover:bg-[#6B0F1A]"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>Lưu Nhạc Nền</span>
+                </button>
+              </div>
+
+              <div className="mt-5 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-4 text-xs text-[#7C3A42]">
+                <p>
+                  <strong className="font-semibold text-[#5C0A14]">
+                    Bài hát đang áp dụng:
+                  </strong>{' '}
+                  {draft.music.title || 'Chưa đặt tên'}
+                </p>
+                <p className="mt-1 truncate">
+                  <strong className="font-semibold text-[#5C0A14]">Nguồn phát:</strong>{' '}
+                  {draft.music.audioUrl
+                    ? draft.music.audioUrl.startsWith('data:')
+                      ? 'File âm thanh đã tải lên từ thiết bị'
+                      : draft.music.audioUrl
+                    : 'Giai điệu piano mặc định'}
+                </p>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 4: SỔ LƯU BÚT, EXCEL & GOOGLE SHEETS WEBHOOK */}
+        {activeTab === 'guestbook' && (
+          <div className="space-y-6">
+            {/* Wishes Table & Excel Export */}
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-serif text-2xl font-semibold text-[#5C0A14]">
+                    Danh Sách Lời Chúc Sổ Lưu Bút ({wishes.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#7C3A42]">
+                    Xem toàn bộ lời chúc đã gửi, xóa tin nhắn không phù hợp hoặc xuất ra file Excel (.xlsx) chuẩn tiếng Việt.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWishes(weddingStorage.getWishes());
+                      showToast('Đã cập nhật danh sách lời chúc mới nhất');
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/28 bg-[#FFFDF9] px-3.5 py-2 text-xs font-medium text-[#5C0A14] hover:border-[#5C0A14]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Làm mới</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportWishesExcel}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#5C0A14] px-4 py-2 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#6B0F1A]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Xuất file Excel (.xlsx)</span>
+                  </button>
+                </div>
+              </div>
+
+              {wishes.length === 0 ? (
+                <div className="mt-6 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-8 text-center">
+                  <p className="text-sm text-[#7C3A42]">
+                    Hiện chưa có lời chúc nào trong Sổ Lưu Bút.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWishes(weddingStorage.resetSeedWishes());
+                      showToast('Đã khôi phục lời chúc mẫu');
+                    }}
+                    className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 px-3.5 py-1.5 text-xs font-medium text-[#5C0A14] hover:bg-[#F5EFE6]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Khôi phục lời chúc mẫu</span>
+                  </button>
+                </div>
               ) : (
-                <div className="mt-4 space-y-2.5">
-                  {rsvpRecords.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] px-4 py-3 text-sm"
-                    >
-                      <div>
-                        <span className="font-serif text-lg font-semibold text-[#5C0A14]">
-                          {item.guestName}
-                        </span>
-                        <span className="ml-3 text-xs text-[#7C3A42]">
-                          {item.status === 'attending'
-                            ? `Sẽ tham dự (${item.guestCount} khách)`
-                            : item.status === 'declined'
-                              ? 'Không tham dự'
-                              : `Chưa chắc chắn (${item.guestCount} khách)`}
-                        </span>
-                      </div>
-                      <span className="text-xs text-[#7C3A42] tabular-nums">
-                        {new Date(item.submittedAt).toLocaleDateString('vi-VN')}
-                      </span>
-                    </div>
-                  ))}
+                <div className="mt-5 overflow-x-auto rounded-lg border border-[#5C0A14]/18 bg-[#FFFDF9]">
+                  <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#5C0A14]/15 bg-[#F5EFE6] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C0A14]">
+                        <th className="w-14 px-4 py-3 text-center">STT</th>
+                        <th className="w-48 px-4 py-3">Tên người gửi</th>
+                        <th className="px-4 py-3">Lời chúc</th>
+                        <th className="w-44 px-4 py-3">Thời gian gửi</th>
+                        <th className="w-20 px-4 py-3 text-center">Xóa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#5C0A14]/10">
+                      {wishes.map((wish, idx) => (
+                        <tr
+                          key={wish.id}
+                          className="transition-colors hover:bg-[#FAF6F0]/60"
+                        >
+                          <td className="px-4 py-3 text-center text-xs font-medium text-[#7C3A42] tabular-nums">
+                            {idx + 1}
+                          </td>
+                          <td className="px-4 py-3 font-serif text-base font-semibold text-[#5C0A14]">
+                            {wish.authorName}
+                          </td>
+                          <td className="px-4 py-3 text-xs sm:text-sm leading-relaxed text-[#3F0A11]">
+                            {wish.message}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#7C3A42] tabular-nums">
+                            {formatFullDateTime(wish.createdAt)}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteWish(wish.id)}
+                              aria-label={`Xoá lời chúc của ${wish.authorName}`}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[#5C0A14]/20 text-[#7C3A42] transition-colors hover:bg-[#5C0A14] hover:text-[#FAF6F0]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
+            </section>
+
+            {/* Google Apps Script Webhook Config */}
+            <section className={cardClass}>
+              <h3 className="font-serif text-2xl font-semibold text-[#5C0A14]">
+                Đồng Bộ Sổ Lưu Bút Sang Google Sheets (Google Apps Script)
+              </h3>
+              <p className="mt-1 text-xs text-[#7C3A42]">
+                Khi điền Webhook URL bên dưới và lưu lại, mọi lời chúc mới khách gửi từ bất kỳ thiết bị nào sẽ tự động được ghi trực tiếp thành một dòng mới trong Google Sheet của bạn.
+              </p>
+
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label className={labelClass}>
+                    Google Apps Script Webhook URL
+                  </label>
+                  <input
+                    type="url"
+                    value={draft.guestbookWebhookUrl}
+                    onChange={(e) => {
+                      setWebhookTestResult('');
+                      setDraft({
+                        ...draft,
+                        guestbookWebhookUrl: e.target.value,
+                      });
+                    }}
+                    placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleTestWebhook()}
+                    disabled={webhookTesting}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#5C0A14]/30 bg-[#FFFDF9] px-4 py-2.5 text-xs font-semibold text-[#5C0A14] hover:border-[#5C0A14] disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>
+                      {webhookTesting ? 'Đang gửi...' : 'Gửi thử nghiệm'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSaveAndPublish(
+                        true,
+                        'Đã lưu Google Apps Script Webhook URL'
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#5C0A14] px-4 py-2.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#6B0F1A]"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>Lưu Webhook</span>
+                  </button>
+                </div>
+              </div>
+
+              {webhookTestResult && (
+                <p className="mt-3 rounded-md border border-[#5C0A14]/20 bg-[#FFFDF9] px-3.5 py-2 text-xs text-[#5C0A14]">
+                  {webhookTestResult}
+                </p>
+              )}
+
+              {/* Concise 4-step guide */}
+              <div className="mt-6 rounded-lg border border-[#5C0A14]/15 bg-[#FFFDF9] p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5C0A14]">
+                    Hướng Dẫn Tạo Apps Script Trong 4 Bước
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyAppsScript()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#5C0A14]/25 bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold text-[#5C0A14] hover:border-[#5C0A14]"
+                  >
+                    {copiedScript ? (
+                      <>
+                        <Check className="h-3 w-3" />
+                        <span>Đã sao chép mã</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Sao chép code mẫu</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-[#5C0A14]/88">
+                  <li>
+                    Mở Google Sheets tạo bảng tính mới, vào menu{' '}
+                    <strong>Tiện ích mở rộng (Extensions) &rarr; Apps Script</strong>.
+                  </li>
+                  <li>
+                    Xóa mã mặc định và dán đoạn mã mẫu bên dưới vào, sau đó nhấn{' '}
+                    <strong>Lưu (Ctrl + S)</strong>.
+                  </li>
+                  <li>
+                    Nhấn <strong>Triển khai (Deploy) &rarr; Tùy chọn triển khai mới (New deployment)</strong>, chọn loại{' '}
+                    <strong>Ứng dụng web (Web app)</strong>, đặt quyền truy cập{' '}
+                    <em>Người có quyền truy cập (Who has access)</em> là{' '}
+                    <strong>Bất kỳ ai (Anyone)</strong> rồi nhấn Triển khai.
+                  </li>
+                  <li>
+                    Sao chép đường dẫn <strong>Web app URL</strong> (dạng{' '}
+                    <code>https://script.google.com/macros/s/.../exec</code>), dán vào ô phía trên và bấm{' '}
+                    <strong>Lưu Webhook</strong>.
+                  </li>
+                </ol>
+
+                <pre className="overflow-x-auto rounded-md border border-[#5C0A14]/15 bg-[#F5EFE6] p-3 text-[11px] leading-relaxed text-[#3F0A11]">
+                  <code>{APPS_SCRIPT_SNIPPET}</code>
+                </pre>
+              </div>
             </section>
           </div>
         )}

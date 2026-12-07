@@ -146,6 +146,24 @@ export function MusicPlayer({ config, externalStartSignal }: MusicPlayerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalStartSignal]);
 
+  // Immediately sync when music URL is updated in /edit
+  useEffect(() => {
+    const nextUrl = config.music.audioUrl.trim();
+    if (audioSrcRef.current === nextUrl) return;
+    if (isPlaying) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      stopSynth();
+      void startPlayback();
+    } else if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+      audioSrcRef.current = '';
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.music.audioUrl]);
+
   useEffect(() => {
     return () => {
       if (audioRef.current) {

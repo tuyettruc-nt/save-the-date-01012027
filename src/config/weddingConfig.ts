@@ -1,10 +1,6 @@
-export interface GalleryPhoto {
-  id: string;
-  url: string;
-  caption: string;
-  subtitle?: string;
-  aspect?: 'portrait' | 'landscape';
-}
+import { WEDDING_IMAGES, WeddingGalleryImage } from './weddingImages';
+
+export type GalleryPhoto = WeddingGalleryImage;
 
 export interface CustomRsvpQuestion {
   id: string;
@@ -17,6 +13,7 @@ export interface CustomRsvpQuestion {
 export interface GuestInviteEntry {
   id: string;
   name: string;
+  salutation?: string;
   groupNote?: string;
   maxGuests?: number;
   createdAt: string;
@@ -108,6 +105,8 @@ export interface WeddingConfigData {
     title: string;
     audioUrl: string;
   };
+
+  guestbookWebhookUrl: string;
 }
 
 export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
@@ -130,8 +129,8 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
       roleLabel: 'Cô dâu',
       title: 'Út Nữ',
     },
-    heroPhotoUrl: '/src/assets/images/hero_couple_portrait_1795804286454.jpg',
-    heroPhotoAlt: 'Ảnh cưới Như Quỳnh và Quang Thịnh',
+    heroPhotoUrl: WEDDING_IMAGES.envelopePolaroids.right.url,
+    heroPhotoAlt: WEDDING_IMAGES.envelopePolaroids.right.alt,
   },
 
   families: {
@@ -182,36 +181,7 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
     },
   },
 
-  gallery: [
-    {
-      id: 'photo-1',
-      url: '/src/assets/images/hero_couple_portrait_1795804286454.jpg',
-      caption: 'Khoảnh khắc bình yên bên nhau',
-      subtitle: 'Studio Portrait · 2026',
-      aspect: 'portrait',
-    },
-    {
-      id: 'photo-2',
-      url: '/src/assets/images/gallery_coastal_walk_1795804286769.jpg',
-      caption: 'Dạo bước cùng hoàng hôn biển',
-      subtitle: 'Phan Rí Cửa · Golden Hour',
-      aspect: 'landscape',
-    },
-    {
-      id: 'photo-3',
-      url: '/src/assets/images/gallery_aodai_courtyard_1795804288585.jpg',
-      caption: 'Nét truyền thống trong ngày trọng đại',
-      subtitle: 'Áo Dài · Heritage Courtyard',
-      aspect: 'portrait',
-    },
-    {
-      id: 'photo-4',
-      url: '/src/assets/images/gallery_rings_stilllife_1795804287641.jpg',
-      caption: 'Lời hẹn ước trăm năm',
-      subtitle: 'Tín vật gắn kết · 01.01.2027',
-      aspect: 'portrait',
-    },
-  ],
+  gallery: WEDDING_IMAGES.gallery,
 
   rsvpSettings: {
     displayMode: 'popup',
@@ -241,6 +211,8 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
     title: 'Chỉ Cần Có Nhau',
     audioUrl: '/assets/aistudio/Chi__Ca__n_Co__Nhau_e2d08747.mp3',
   },
+
+  guestbookWebhookUrl: '',
 };
 
 export function isEditRouteActive(): boolean {
@@ -260,6 +232,7 @@ export function isEditRouteActive(): boolean {
 
 export function parseGuestQueryFromUrl(): {
   guestName: string;
+  guestSalutation: string;
   hasCustomGuest: boolean;
   guestLimit: number | null;
   initialMode: 'published' | 'edit';
@@ -267,6 +240,7 @@ export function parseGuestQueryFromUrl(): {
   if (typeof window === 'undefined') {
     return {
       guestName: '',
+      guestSalutation: '',
       hasCustomGuest: false,
       guestLimit: null,
       initialMode: 'published',
@@ -275,11 +249,14 @@ export function parseGuestQueryFromUrl(): {
   const params = new URLSearchParams(window.location.search);
   const rawGuest = params.get('guest') || params.get('to') || '';
   const cleanedGuest = rawGuest.replace(/\+/g, ' ').trim();
+  const rawSalutation = params.get('salutation') || params.get('prefix') || '';
+  const cleanedSalutation = rawSalutation.replace(/\+/g, ' ').trim();
   const rawLimit = params.get('limit');
   const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : NaN;
 
   return {
     guestName: cleanedGuest,
+    guestSalutation: cleanedSalutation,
     hasCustomGuest: cleanedGuest.length > 0,
     guestLimit:
       Number.isFinite(parsedLimit) && parsedLimit > 0 && parsedLimit <= 10

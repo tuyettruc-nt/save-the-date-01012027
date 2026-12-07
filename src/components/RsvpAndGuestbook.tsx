@@ -18,6 +18,7 @@ import { LUXURY_EASE, Reveal } from './Reveal';
 
 interface RsvpAndGuestbookProps {
   initialGuestName: string;
+  webhookUrl?: string;
 }
 
 const SAMPLE_WISH_TEMPLATES = [
@@ -47,7 +48,10 @@ function formatWishTime(isoString: string): string {
   }
 }
 
-export function RsvpAndGuestbook({ initialGuestName }: RsvpAndGuestbookProps) {
+export function RsvpAndGuestbook({
+  initialGuestName,
+  webhookUrl,
+}: RsvpAndGuestbookProps) {
   const [wishes, setWishes] = useState<GuestbookWish[]>(() =>
     weddingStorage.getWishes()
   );
@@ -94,6 +98,13 @@ export function RsvpAndGuestbook({ initialGuestName }: RsvpAndGuestbookProps) {
     setWishes(updated);
     if (updated[0]) {
       setNewlyAddedWishId(updated[0].id);
+      if (webhookUrl?.trim()) {
+        void weddingStorage.sendWishToWebhook(webhookUrl, {
+          authorName: updated[0].authorName,
+          message: updated[0].message,
+          createdAt: updated[0].createdAt,
+        });
+      }
     }
     setWishText('');
     setWishSentNotice(true);

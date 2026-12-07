@@ -4,6 +4,7 @@ import {
   parseGuestQueryFromUrl,
   WeddingConfigData,
 } from './config/weddingConfig';
+import { WEDDING_IMAGES } from './config/weddingImages';
 import { weddingStorage } from './services/weddingStorage';
 import { EnvelopeIntro } from './components/EnvelopeIntro';
 import { HeroSection } from './components/HeroSection';
@@ -35,6 +36,9 @@ export default function App() {
 
   // Active guest personalization state
   const [activeGuestName, setActiveGuestName] = useState(initialQuery.guestName);
+  const [activeGuestSalutation, setActiveGuestSalutation] = useState(
+    initialQuery.guestSalutation
+  );
 
   // Published view interaction states
   const [envelopeOpen, setEnvelopeOpen] = useState(false);
@@ -46,6 +50,7 @@ export default function App() {
       const parsed = parseGuestQueryFromUrl();
       setViewMode(parsed.initialMode);
       setActiveGuestName(parsed.guestName);
+      setActiveGuestSalutation(parsed.guestSalutation);
     };
 
     window.addEventListener('popstate', syncFromLocation);
@@ -56,7 +61,11 @@ export default function App() {
     };
   }, []);
 
-  const navigateToPublishedRoot = (guestName?: string, limit?: number) => {
+  const navigateToPublishedRoot = (
+    guestName?: string,
+    limit?: number,
+    salutation?: string
+  ) => {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.origin);
       url.pathname = '/';
@@ -64,12 +73,16 @@ export default function App() {
       if (guestName && guestName.trim()) {
         url.searchParams.set('guest', guestName.trim());
       }
+      if (salutation && salutation.trim()) {
+        url.searchParams.set('salutation', salutation.trim());
+      }
       if (limit && limit > 0) {
         url.searchParams.set('limit', String(limit));
       }
       window.history.pushState({}, '', url.toString());
     }
     setActiveGuestName(guestName ? guestName.trim() : '');
+    setActiveGuestSalutation(salutation ? salutation.trim() : '');
     setViewMode('published');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -96,9 +109,13 @@ export default function App() {
     weddingStorage.saveGuestList(nextGuests);
   };
 
-  const handlePreviewGuestInvitation = (guestName: string, limit?: number) => {
+  const handlePreviewGuestInvitation = (
+    guestName: string,
+    limit?: number,
+    salutation?: string
+  ) => {
     setEnvelopeOpen(false);
-    navigateToPublishedRoot(guestName, limit);
+    navigateToPublishedRoot(guestName, limit, salutation);
   };
 
   if (viewMode === 'edit') {
@@ -124,6 +141,7 @@ export default function App() {
       <EnvelopeIntro
         config={publishedConfig}
         guestName={activeGuestName}
+        guestSalutation={activeGuestSalutation}
         hasCustomGuest={activeGuestName.trim().length > 0}
         isOpen={envelopeOpen}
         onOpen={handleOpenEnvelope}
@@ -144,19 +162,23 @@ export default function App() {
           <HeroSection
             config={publishedConfig}
             guestName={activeGuestName}
+            guestSalutation={activeGuestSalutation}
             hasCustomGuest={activeGuestName.trim().length > 0}
             isActive={envelopeOpen}
           />
 
           <FamilySection config={publishedConfig} />
 
-          <PhotoGallery photos={publishedConfig.gallery} />
+          <PhotoGallery photos={WEDDING_IMAGES.gallery} />
 
           <ScheduleCountdown config={publishedConfig} />
 
           <VenueMapSection config={publishedConfig} />
 
-          <RsvpAndGuestbook initialGuestName={activeGuestName} />
+          <RsvpAndGuestbook
+            initialGuestName={activeGuestName}
+            webhookUrl={publishedConfig.guestbookWebhookUrl}
+          />
 
           <GiftBoxAndFooter
             config={publishedConfig}

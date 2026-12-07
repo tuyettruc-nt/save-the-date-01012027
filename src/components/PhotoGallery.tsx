@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { GalleryPhoto } from '../config/weddingConfig';
+import { WEDDING_IMAGES } from '../config/weddingImages';
 import {
   EditorialDividerOrnament,
   LineArtHeartCluster,
@@ -11,10 +12,10 @@ import { FloatingLoveMotif } from './PaperAmbientLayer';
 import { LUXURY_EASE, Reveal } from './Reveal';
 
 interface PhotoGalleryProps {
-  photos: GalleryPhoto[];
+  photos?: GalleryPhoto[];
 }
 
-export function PhotoGallery({ photos }: PhotoGalleryProps) {
+export function PhotoGallery({ photos = WEDDING_IMAGES.gallery }: PhotoGalleryProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
