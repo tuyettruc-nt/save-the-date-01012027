@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   GuestInviteEntry,
   parseGuestQueryFromUrl,
@@ -14,7 +14,7 @@ import { VenueMapSection } from './components/VenueMapSection';
 import { PhotoGallery } from './components/PhotoGallery';
 import { RsvpAndGuestbook } from './components/RsvpAndGuestbook';
 import { GiftBoxAndFooter } from './components/GiftBoxAndFooter';
-import { MusicPlayer } from './components/MusicPlayer';
+import { MusicPlayer, MusicPlayerHandle } from './components/MusicPlayer';
 import { EditManagerWorkspace } from './components/EditManagerWorkspace';
 import {
   OuterBackdropLineArt,
@@ -43,6 +43,7 @@ export default function App() {
   // Published view interaction states
   const [envelopeOpen, setEnvelopeOpen] = useState(false);
   const [musicStartSignal, setMusicStartSignal] = useState(0);
+  const musicPlayerRef = useRef<MusicPlayerHandle | null>(null);
 
   // Sync URL navigation (/edit, #/edit, ?view=edit, and ?guest=...) on browser back/forward
   useEffect(() => {
@@ -144,6 +145,7 @@ export default function App() {
         guestSalutation={activeGuestSalutation}
         hasCustomGuest={activeGuestName.trim().length > 0}
         isOpen={envelopeOpen}
+        onOpenStart={() => musicPlayerRef.current?.playImmediate()}
         onOpen={handleOpenEnvelope}
       />
 
@@ -192,6 +194,7 @@ export default function App() {
 
       {/* Floating Background Music Player */}
       <MusicPlayer
+        ref={musicPlayerRef}
         config={publishedConfig}
         externalStartSignal={musicStartSignal}
       />

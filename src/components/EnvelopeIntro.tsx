@@ -11,6 +11,7 @@ interface EnvelopeIntroProps {
   guestSalutation?: string;
   hasCustomGuest: boolean;
   isOpen: boolean;
+  onOpenStart?: () => void;
   onOpen: () => void;
 }
 
@@ -31,6 +32,7 @@ export function EnvelopeIntro({
   guestSalutation,
   hasCustomGuest,
   isOpen,
+  onOpenStart,
   onOpen,
 }: EnvelopeIntroProps) {
   const [isOpening, setIsOpening] = useState(false);
@@ -81,6 +83,8 @@ export function EnvelopeIntro({
   const handleTriggerOpen = () => {
     if (isOpening) return;
     setIsOpening(true);
+    // Start audio playback immediately in the exact user tap/click gesture before card transition finishes
+    onOpenStart?.();
     window.setTimeout(
       () => {
         onOpen();

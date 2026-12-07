@@ -22,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  DEFAULT_GUESTBOOK_WEBHOOK_URL,
   DEFAULT_WEDDING_CONFIG,
   GuestInviteEntry,
   resolveGuestbookWebhookUrl,
@@ -136,6 +137,7 @@ export function EditManagerWorkspace({
     weddingStorage.getWishes()
   );
   const [copiedScript, setCopiedScript] = useState(false);
+  const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
   const [webhookTesting, setWebhookTesting] = useState(false);
   const [testWishAuthor, setTestWishAuthor] = useState('Khách Mời Test (Admin)');
   const [testWishMessage, setTestWishMessage] = useState(
@@ -382,6 +384,40 @@ export function EditManagerWorkspace({
     }
     setCopiedScript(true);
     window.setTimeout(() => setCopiedScript(false), 2000);
+  };
+
+  const effectiveWebhookUrl = resolveGuestbookWebhookUrl(
+    draft.guestbookWebhookUrl
+  );
+  const envWebhookUrl = (import.meta.env.VITE_GUESTBOOK_WEBHOOK_URL || '').trim();
+  const webhookSourceLabel = (() => {
+    const customTrimmed = draft.guestbookWebhookUrl.trim();
+    if (
+      customTrimmed &&
+      customTrimmed !== DEFAULT_GUESTBOOK_WEBHOOK_URL &&
+      customTrimmed !== envWebhookUrl
+    ) {
+      return 'URL tùy chỉnh trong /edit';
+    }
+    if (envWebhookUrl) {
+      return 'Biến môi trường VITE_GUESTBOOK_WEBHOOK_URL';
+    }
+    return 'URL mặc định gắn sẵn trong code';
+  })();
+
+  const handleCopyWebhookUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(effectiveWebhookUrl);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = effectiveWebhookUrl;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedWebhookUrl(true);
+    window.setTimeout(() => setCopiedWebhookUrl(false), 2000);
   };
 
   const inputClass =
@@ -1857,9 +1893,41 @@ export function EditManagerWorkspace({
                 </div>
               </div>
 
-              <div className="mt-3 rounded-md border border-[#5C0A14]/15 bg-[#FFFDF9] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#7C3A42]">
-                <strong className="font-semibold text-[#5C0A14]">Thứ tự ưu tiên cấu hình Webhook:</strong>{' '}
-                (1) URL bạn lưu trong trang <code>/edit</code> này &rarr; (2) Biến môi trường <code>VITE_GUESTBOOK_WEBHOOK_URL</code> &rarr; (3) URL Google Apps Script mặc định được gắn sẵn trong code. Để mọi thiết bị khách mời dùng URL mới (nếu đổi URL khác mặc định), hãy cập nhật thêm biến môi trường trên Vercel.
+              <div className="mt-3 rounded-md border border-[#5C0A14]/18 bg-[#FFFDF9] p-3.5 text-[11px] leading-relaxed text-[#7C3A42] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="font-semibold text-[#5C0A14]">
+                      URL Webhook đang sử dụng thực tế:
+                    </strong>
+                    <span className="rounded-full border border-[#5C0A14]/20 bg-[#FAF6F0] px-2.5 py-0.5 text-[10px] font-semibold text-[#5C0A14]">
+                      {webhookSourceLabel}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyWebhookUrl()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#5C0A14]/25 bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold text-[#5C0A14] transition-colors hover:border-[#5C0A14]"
+                  >
+                    {copiedWebhookUrl ? (
+                      <>
+                        <Check className="h-3 w-3" />
+                        <span>Đã sao chép URL</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Copy URL Webhook</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="rounded border border-[#5C0A14]/12 bg-[#F5EFE6]/70 px-2.5 py-1.5 font-mono text-[11px] text-[#3F0A11] break-all select-all">
+                  {effectiveWebhookUrl}
+                </p>
+                <p>
+                  <strong className="font-semibold text-[#5C0A14]">Thứ tự ưu tiên:</strong>{' '}
+                  (1) URL lưu trong <code>/edit</code> &rarr; (2) Biến môi trường <code>VITE_GUESTBOOK_WEBHOOK_URL</code> &rarr; (3) URL Google Apps Script mặc định gắn sẵn.
+                </p>
               </div>
 
               {/* Dedicated Google Sheets Test Sandbox */}
