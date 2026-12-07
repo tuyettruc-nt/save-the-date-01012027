@@ -7,6 +7,7 @@ import {
   useScroll,
   useTransform,
 } from 'motion/react';
+import { resolveGuestbookWebhookUrl } from '../config/weddingConfig';
 import { GuestbookWish, weddingStorage } from '../services/weddingStorage';
 import {
   GoldPaperclip,
@@ -109,7 +110,7 @@ export function RsvpAndGuestbook({
       setNewlyAddedWishId(savedWish.id);
     }
 
-    const activeWebhookUrl = (webhookUrl || '').trim();
+    const activeWebhookUrl = resolveGuestbookWebhookUrl(webhookUrl);
     if (savedWish && activeWebhookUrl) {
       const result = await weddingStorage.sendWishToWebhook(activeWebhookUrl, {
         authorName: savedWish.authorName,

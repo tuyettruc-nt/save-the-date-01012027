@@ -24,6 +24,7 @@ import {
 import {
   DEFAULT_WEDDING_CONFIG,
   GuestInviteEntry,
+  resolveGuestbookWebhookUrl,
   WeddingConfigData,
 } from '../config/weddingConfig';
 import {
@@ -57,7 +58,9 @@ const APPS_SCRIPT_SNIPPET = `function doPost(e) {
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(['STT', 'Tên người gửi', 'Lời chúc', 'Thời gian gửi', 'Khách mời / Link']);
     }
-    var data = JSON.parse(e.postData.contents);
+    var data = (e && e.postData && e.postData.contents)
+      ? JSON.parse(e.postData.contents)
+      : (e && e.parameter ? e.parameter : {});
     var nextIndex = sheet.getLastRow();
     sheet.appendRow([
       nextIndex,
@@ -349,18 +352,10 @@ export function EditManagerWorkspace({
   };
 
   const handleTestWebhook = async () => {
-    const url = draft.guestbookWebhookUrl.trim();
-    if (!url) {
-      setWebhookTestResult({
-        ok: false,
-        errorMessage: 'Vui lòng nhập Google Apps Script Webhook URL trước.',
-        testedAt: new Date().toISOString(),
-      });
-      return;
-    }
+    const url = resolveGuestbookWebhookUrl(draft.guestbookWebhookUrl);
     setWebhookTesting(true);
     setWebhookTestResult(null);
-    onPublishConfig(draft);
+    onPublishConfig({ ...draft, guestbookWebhookUrl: url });
     const result = await weddingStorage.sendWishToWebhook(url, {
       authorName: testWishAuthor.trim() || 'Kiểm tra kết nối (Test)',
       message:
@@ -1863,9 +1858,8 @@ export function EditManagerWorkspace({
               </div>
 
               <div className="mt-3 rounded-md border border-[#5C0A14]/15 bg-[#FFFDF9] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#7C3A42]">
-                <strong className="font-semibold text-[#5C0A14]">Lưu ý đồng bộ nhiều thiết bị:</strong>{' '}
-                Nút <em>Lưu Webhook</em> ở đây lưu cấu hình trong trình duyệt hiện tại. Để khách mời mở thiệp trên điện thoại khác cũng gửi được lời chúc vào Google Sheets khi deploy lên Vercel, hãy dán URL <code>/exec</code> này vào biến môi trường{' '}
-                <code>VITE_GUESTBOOK_WEBHOOK_URL</code> trên Vercel (hoặc vào <code>DEFAULT_WEDDING_CONFIG.guestbookWebhookUrl</code> trong <code>src/config/weddingConfig.ts</code>).
+                <strong className="font-semibold text-[#5C0A14]">Thứ tự ưu tiên cấu hình Webhook:</strong>{' '}
+                (1) URL bạn lưu trong trang <code>/edit</code> này &rarr; (2) Biến môi trường <code>VITE_GUESTBOOK_WEBHOOK_URL</code> &rarr; (3) URL Google Apps Script mặc định được gắn sẵn trong code. Để mọi thiết bị khách mời dùng URL mới (nếu đổi URL khác mặc định), hãy cập nhật thêm biến môi trường trên Vercel.
               </div>
 
               {/* Dedicated Google Sheets Test Sandbox */}

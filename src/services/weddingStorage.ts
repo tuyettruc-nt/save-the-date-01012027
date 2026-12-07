@@ -1,6 +1,7 @@
 import {
   DEFAULT_WEDDING_CONFIG,
   GuestInviteEntry,
+  resolveGuestbookWebhookUrl,
   WeddingConfigData,
 } from '../config/weddingConfig';
 
@@ -174,11 +175,11 @@ export const weddingStorage = {
             audioUrl: savedUrl,
           };
         })(),
-        guestbookWebhookUrl:
-          typeof parsed.guestbookWebhookUrl === 'string' &&
-          parsed.guestbookWebhookUrl.trim()
-            ? parsed.guestbookWebhookUrl.trim()
-            : base.guestbookWebhookUrl,
+        guestbookWebhookUrl: resolveGuestbookWebhookUrl(
+          typeof parsed.guestbookWebhookUrl === 'string'
+            ? parsed.guestbookWebhookUrl
+            : undefined
+        ),
       };
     } catch {
       return cloneDefaultConfig();
@@ -424,11 +425,15 @@ export const weddingStorage = {
       const rawText = await response.text();
 
       if (!response.ok) {
+        const errorDetail =
+          response.status === 404
+            ? 'Google Apps Script trả về HTTP 404 (Không tìm thấy URL triển khai Web App này hoặc đã bị xóa/thu hồi). Hãy mở Apps Script -> Deploy -> Manage deployments, sao chép lại URL /exec đang hoạt động và cập nhật trong /edit.'
+            : `Máy chủ trả về mã lỗi HTTP ${response.status}. Kiểm tra lại quyền truy cập Web App (Anyone) và hàm doPost(e).`;
         return {
           ok: false,
           statusCode: response.status,
           responseText: rawText.slice(0, 240),
-          errorMessage: `Máy chủ trả về mã lỗi HTTP ${response.status}. Kiểm tra lại quyền truy cập Web App (Anyone) và hàm doPost(e).`,
+          errorMessage: errorDetail,
           testedAt,
         };
       }

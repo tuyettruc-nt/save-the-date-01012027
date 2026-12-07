@@ -109,6 +109,17 @@ export interface WeddingConfigData {
   guestbookWebhookUrl: string;
 }
 
+export const DEFAULT_GUESTBOOK_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbxGoh4Yrv9OswAms9FLFn6f-gEwiBX1Z-ZUQi5-z8Oe09iSyUkXM8F1fd3fyFbcTpkH/exec';
+
+export function resolveGuestbookWebhookUrl(customUrl?: string): string {
+  const fromEditor = (customUrl || '').trim();
+  if (fromEditor) return fromEditor;
+  const fromEnv = (import.meta.env.VITE_GUESTBOOK_WEBHOOK_URL || '').trim();
+  if (fromEnv) return fromEnv;
+  return DEFAULT_GUESTBOOK_WEBHOOK_URL;
+}
+
 export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
   introPhrase: 'Save The Date',
   shortDate: '01.01.2027',
@@ -212,11 +223,8 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfigData = {
     audioUrl: '/assets/aistudio/Beautiful_In_White_6d445a9b.mp3',
   },
 
-  // Điền URL Google Apps Script (/exec) vào biến môi trường VITE_GUESTBOOK_WEBHOOK_URL
-  // hoặc trực tiếp tại đây để đồng bộ lời chúc từ mọi thiết bị khách mời (Vercel).
-  guestbookWebhookUrl: (
-    import.meta.env.VITE_GUESTBOOK_WEBHOOK_URL || ''
-  ).trim(),
+  // URL Google Apps Script Web App mặc định nếu chưa cấu hình trong /edit hoặc biến môi trường
+  guestbookWebhookUrl: resolveGuestbookWebhookUrl(),
 };
 
 export function isEditRouteActive(): boolean {
